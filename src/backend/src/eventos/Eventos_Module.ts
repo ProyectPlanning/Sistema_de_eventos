@@ -1,4 +1,7 @@
-import { Module } from '@nestjs/common';
+import { Logger, Module } from '@nestjs/common';
+import { ControladorDeEventos } from './Eventos_Controller';
+import { ConsultadorEventos } from './Eventos_Service';
+import { StubConsultadorEventos } from './stubs/Stub_Consultador_Eventos';
 
 /**
  * true  → las capas que aún no existen (o que dependen de BD/internet) se enlazan a stubs de eventos/stubs/.
@@ -10,13 +13,21 @@ export function usarStubs(): boolean {
   return process.env.USAR_STUBS === 'true';
 }
 
-// Patrón para T02/T05 (no activar en T01):
-// { provide: ConsultadorEventos,
-//   useFactory: (...) => (usarStubs() ? new StubConsultadorEventos() : new ConsultadorEventos(...)),
-//   inject: [...] }
 @Module({
-  controllers: [],
-  providers: [],
-  exports: [],
+  controllers: [ControladorDeEventos],
+  providers: [
+    {
+      provide: ConsultadorEventos,
+      // El servicio real llega en T05. Hasta entonces SIEMPRE se usa el stub ("el stub baja por las capas").
+      useFactory: () => {
+        if (!usarStubs()) {
+          new Logger('EventosModule').warn(
+            'ConsultadorEventos real aún no disponible (T05): se usa StubConsultadorEventos',
+          );
+        }
+        return new StubConsultadorEventos();
+      },
+    },
+  ],
 })
 export class EventosModule {}
