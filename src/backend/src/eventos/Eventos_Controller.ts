@@ -1,6 +1,17 @@
-import { BadRequestException, Controller, Get, Query, UseFilters, ValidationPipe } from '@nestjs/common';
+import {
+  BadRequestException,
+  Controller,
+  Get,
+  Query,
+  UseFilters,
+  ValidationPipe,
+} from '@nestjs/common';
 import { ConsultaEventosQueryDTO } from './Eventos_Dto';
-import type { FiltroEventosDTO, ResultadoConsultaDTO, ZonaGeograficaDTO } from './Eventos_Dto';
+import type {
+  FiltroEventosDTO,
+  ResultadoConsultaDTO,
+  ZonaGeograficaDTO,
+} from './Eventos_Dto';
 import { FiltroExcepcionesEventos } from './Eventos_Excepciones_Filter';
 import { ConsultadorEventos } from './Eventos_Service';
 
@@ -20,7 +31,9 @@ export const pipeConsultaEventos = new ValidationPipe({
 });
 
 /** Convierte la query HTTP ya validada en el filtro de dominio. Solo incluye las claves presentes. */
-export function aFiltroEventos(query: ConsultaEventosQueryDTO): FiltroEventosDTO {
+export function aFiltroEventos(
+  query: ConsultaEventosQueryDTO,
+): FiltroEventosDTO {
   const filtro: FiltroEventosDTO = {};
 
   const zona: ZonaGeograficaDTO = {};
@@ -36,7 +49,8 @@ export function aFiltroEventos(query: ConsultaEventosQueryDTO): FiltroEventosDTO
   // El rango incompleto se pasa igual: decidir si es válido le toca al servicio.
   if (query.horarioInicio !== undefined || query.horarioFin !== undefined) {
     const rango: { inicio?: Date; fin?: Date } = {};
-    if (query.horarioInicio !== undefined) rango.inicio = new Date(query.horarioInicio);
+    if (query.horarioInicio !== undefined)
+      rango.inicio = new Date(query.horarioInicio);
     if (query.horarioFin !== undefined) rango.fin = new Date(query.horarioFin);
     filtro.rangoHorario = rango;
   }
@@ -50,7 +64,9 @@ export class ControladorDeEventos {
   constructor(private readonly consultador: ConsultadorEventos) {}
 
   @Get()
-  consultar(@Query(pipeConsultaEventos) query: ConsultaEventosQueryDTO): Promise<ResultadoConsultaDTO> {
+  consultar(
+    @Query(pipeConsultaEventos) query: ConsultaEventosQueryDTO,
+  ): Promise<ResultadoConsultaDTO> {
     return this.consultador.consultarEventos(aFiltroEventos(query));
   }
 }

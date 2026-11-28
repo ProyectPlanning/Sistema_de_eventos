@@ -16,7 +16,10 @@ export const mensajeServicioNoDisponible =
 export class FiltroExcepcionesEventos implements ExceptionFilter {
   private readonly logger = new Logger('FiltroExcepcionesEventos');
 
-  catch(error: ErrorValidacion | ServicioNoDisponibleError, host: ArgumentsHost): void {
+  catch(
+    error: ErrorValidacion | ServicioNoDisponibleError,
+    host: ArgumentsHost,
+  ): void {
     const respuesta = host.switchToHttp().getResponse<Response>();
 
     if (error instanceof ErrorValidacion) {

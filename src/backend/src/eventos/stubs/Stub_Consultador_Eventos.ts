@@ -1,4 +1,8 @@
-import type { EventoDTO, FiltroEventosDTO, ResultadoConsultaDTO } from '../Eventos_Dto';
+import type {
+  EventoDTO,
+  FiltroEventosDTO,
+  ResultadoConsultaDTO,
+} from '../Eventos_Dto';
 import { ErrorValidacion, ServicioNoDisponibleError } from '../Eventos_Errores';
 import type { ConsultadorEventos } from '../Eventos_Service';
 
@@ -13,7 +17,10 @@ import type { ConsultadorEventos } from '../Eventos_Service';
  *   StubCaido       → ServicioNoDisponibleError (503)
  *   otra / ausente  → E1, E3 y el evento externo
  */
-export class StubConsultadorEventos implements Pick<ConsultadorEventos, 'consultarEventos'> {
+export class StubConsultadorEventos implements Pick<
+  ConsultadorEventos,
+  'consultarEventos'
+> {
   consultarEventos(filtro: FiltroEventosDTO): Promise<ResultadoConsultaDTO> {
     const errores = validarCoherencia(filtro);
     if (errores.length > 0) {
@@ -25,11 +32,23 @@ export class StubConsultadorEventos implements Pick<ConsultadorEventos, 'consult
 
     switch (normalizar(filtro.zonaGeografica?.ciudad)) {
       case 'medellin':
-        return Promise.resolve({ eventos: [], localesDisponibles: true, externosDisponibles: true });
+        return Promise.resolve({
+          eventos: [],
+          localesDisponibles: true,
+          externosDisponibles: true,
+        });
       case 'stubsinexternos':
-        return Promise.resolve({ eventos: locales, localesDisponibles: true, externosDisponibles: false });
+        return Promise.resolve({
+          eventos: locales,
+          localesDisponibles: true,
+          externosDisponibles: false,
+        });
       case 'stubsinlocales':
-        return Promise.resolve({ eventos: externos, localesDisponibles: false, externosDisponibles: true });
+        return Promise.resolve({
+          eventos: externos,
+          localesDisponibles: false,
+          externosDisponibles: true,
+        });
       case 'stubcaido':
         return Promise.reject(new ServicioNoDisponibleError());
       default:
@@ -43,11 +62,16 @@ export class StubConsultadorEventos implements Pick<ConsultadorEventos, 'consult
 }
 
 /** Mismas reglas y mismo orden que aplicará el servicio real (T05). */
-function validarCoherencia(filtro: FiltroEventosDTO): { campo: string; motivo: string }[] {
+function validarCoherencia(
+  filtro: FiltroEventosDTO,
+): { campo: string; motivo: string }[] {
   const errores: { campo: string; motivo: string }[] = [];
 
   if (filtro.presupuestoMaximo !== undefined && filtro.presupuestoMaximo < 0) {
-    errores.push({ campo: 'presupuestoMaximo', motivo: 'no puede ser negativo' });
+    errores.push({
+      campo: 'presupuestoMaximo',
+      motivo: 'no puede ser negativo',
+    });
   }
 
   const rango = filtro.rangoHorario;
@@ -56,7 +80,10 @@ function validarCoherencia(filtro: FiltroEventosDTO): { campo: string; motivo: s
     if (inicio === undefined || fin === undefined) {
       errores.push({ campo: 'rangoHorario', motivo: 'rango incompleto' });
     } else if (fin.getTime() <= inicio.getTime()) {
-      errores.push({ campo: 'rangoHorario', motivo: 'el fin debe ser posterior al inicio' });
+      errores.push({
+        campo: 'rangoHorario',
+        motivo: 'el fin debe ser posterior al inicio',
+      });
     }
   }
 
@@ -64,10 +91,7 @@ function validarCoherencia(filtro: FiltroEventosDTO): { campo: string; motivo: s
 }
 
 function normalizar(texto: string | undefined): string {
-  return (texto ?? '')
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase();
+  return (texto ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 }
 
 /** Fecha de hoy en Bogotá (UTC-05:00, sin horario de verano), formato YYYY-MM-DD. */
@@ -91,7 +115,11 @@ function eventoConciertoParque(): EventoDTO {
     departamento: 'Bogotá D.C.',
     ciudad: 'Bogotá',
     direccion: 'Parque Simón Bolívar',
-    horario: { tipo: 'RANGO', inicio: hoyBogota('19:00'), fin: hoyBogota('21:00') },
+    horario: {
+      tipo: 'RANGO',
+      inicio: hoyBogota('19:00'),
+      fin: hoyBogota('21:00'),
+    },
     tarifaMinimaCop: 20000,
     urlOficial: null,
   };
@@ -107,7 +135,11 @@ function eventoFeriaLibro(): EventoDTO {
     departamento: 'Bogotá D.C.',
     ciudad: 'Bogotá',
     direccion: null,
-    horario: { tipo: 'RANGO', inicio: hoyBogota('18:00'), fin: hoyBogota('22:00') },
+    horario: {
+      tipo: 'RANGO',
+      inicio: hoyBogota('18:00'),
+      fin: hoyBogota('22:00'),
+    },
     tarifaMinimaCop: 0,
     urlOficial: null,
   };

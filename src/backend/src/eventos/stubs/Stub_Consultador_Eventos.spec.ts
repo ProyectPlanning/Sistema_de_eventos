@@ -3,21 +3,30 @@ import { StubConsultadorEventos, hoyBogota } from './Stub_Consultador_Eventos';
 
 describe('StubConsultadorEventos', () => {
   const stub = new StubConsultadorEventos();
-  const consultarCiudad = (ciudad: string) => stub.consultarEventos({ zonaGeografica: { ciudad } });
+  const consultarCiudad = (ciudad: string) =>
+    stub.consultarEventos({ zonaGeografica: { ciudad } });
   const ids = (eventos: { id: string }[]) => eventos.map((e) => e.id);
 
   describe('escenarios según la ciudad', () => {
     it('sin ciudad → E1, E3 y el externo, ambas fuentes disponibles', async () => {
       const resultado = await stub.consultarEventos({});
 
-      expect(ids(resultado.eventos)).toEqual(['LOCAL-1', 'LOCAL-3', 'DATOSGOV-demo1']);
+      expect(ids(resultado.eventos)).toEqual([
+        'LOCAL-1',
+        'LOCAL-3',
+        'DATOSGOV-demo1',
+      ]);
       expect(resultado.localesDisponibles).toBe(true);
       expect(resultado.externosDisponibles).toBe(true);
     });
 
     it('otra ciudad → mismo resultado que sin filtro', async () => {
       const resultado = await consultarCiudad('Bogotá');
-      expect(ids(resultado.eventos)).toEqual(['LOCAL-1', 'LOCAL-3', 'DATOSGOV-demo1']);
+      expect(ids(resultado.eventos)).toEqual([
+        'LOCAL-1',
+        'LOCAL-3',
+        'DATOSGOV-demo1',
+      ]);
     });
 
     it('Medellín → sin eventos, ambas fuentes disponibles', async () => {
@@ -29,8 +38,12 @@ describe('StubConsultadorEventos', () => {
     });
 
     it('"medellin" (sin tilde, minúsculas) se comporta igual que "Medellín"', async () => {
-      await expect(consultarCiudad('medellin')).resolves.toEqual(await consultarCiudad('Medellín'));
-      await expect(consultarCiudad('MEDELLÍN')).resolves.toEqual(await consultarCiudad('Medellín'));
+      await expect(consultarCiudad('medellin')).resolves.toEqual(
+        await consultarCiudad('Medellín'),
+      );
+      await expect(consultarCiudad('MEDELLÍN')).resolves.toEqual(
+        await consultarCiudad('Medellín'),
+      );
     });
 
     it('StubSinExternos → E1 y E3, externosDisponibles false', async () => {
@@ -50,7 +63,9 @@ describe('StubConsultadorEventos', () => {
     });
 
     it('StubCaido → ServicioNoDisponibleError', async () => {
-      await expect(consultarCiudad('StubCaido')).rejects.toBeInstanceOf(ServicioNoDisponibleError);
+      await expect(consultarCiudad('StubCaido')).rejects.toBeInstanceOf(
+        ServicioNoDisponibleError,
+      );
     });
   });
 
@@ -65,44 +80,73 @@ describe('StubConsultadorEventos', () => {
     }
 
     it('presupuesto negativo → "no puede ser negativo"', async () => {
-      await expect(erroresDe(stub.consultarEventos({ presupuestoMaximo: -1 }))).resolves.toEqual([
+      await expect(
+        erroresDe(stub.consultarEventos({ presupuestoMaximo: -1 })),
+      ).resolves.toEqual([
         { campo: 'presupuestoMaximo', motivo: 'no puede ser negativo' },
       ]);
     });
 
     it('solo inicio o solo fin → "rango incompleto"', async () => {
       const esperado = [{ campo: 'rangoHorario', motivo: 'rango incompleto' }];
-      await expect(erroresDe(stub.consultarEventos({ rangoHorario: { inicio } }))).resolves.toEqual(esperado);
-      await expect(erroresDe(stub.consultarEventos({ rangoHorario: { fin } }))).resolves.toEqual(esperado);
+      await expect(
+        erroresDe(stub.consultarEventos({ rangoHorario: { inicio } })),
+      ).resolves.toEqual(esperado);
+      await expect(
+        erroresDe(stub.consultarEventos({ rangoHorario: { fin } })),
+      ).resolves.toEqual(esperado);
     });
 
     it('fin <= inicio → "el fin debe ser posterior al inicio"', async () => {
-      const esperado = [{ campo: 'rangoHorario', motivo: 'el fin debe ser posterior al inicio' }];
+      const esperado = [
+        {
+          campo: 'rangoHorario',
+          motivo: 'el fin debe ser posterior al inicio',
+        },
+      ];
       await expect(
-        erroresDe(stub.consultarEventos({ rangoHorario: { inicio: fin, fin: inicio } })),
+        erroresDe(
+          stub.consultarEventos({ rangoHorario: { inicio: fin, fin: inicio } }),
+        ),
       ).resolves.toEqual(esperado);
       await expect(
-        erroresDe(stub.consultarEventos({ rangoHorario: { inicio, fin: inicio } })),
+        erroresDe(
+          stub.consultarEventos({ rangoHorario: { inicio, fin: inicio } }),
+        ),
       ).resolves.toEqual(esperado);
     });
 
     it('presupuesto negativo + rango invertido → 2 errores en orden', async () => {
       await expect(
-        erroresDe(stub.consultarEventos({ presupuestoMaximo: -5, rangoHorario: { inicio: fin, fin: inicio } })),
+        erroresDe(
+          stub.consultarEventos({
+            presupuestoMaximo: -5,
+            rangoHorario: { inicio: fin, fin: inicio },
+          }),
+        ),
       ).resolves.toEqual([
         { campo: 'presupuestoMaximo', motivo: 'no puede ser negativo' },
-        { campo: 'rangoHorario', motivo: 'el fin debe ser posterior al inicio' },
+        {
+          campo: 'rangoHorario',
+          motivo: 'el fin debe ser posterior al inicio',
+        },
       ]);
     });
 
     it('las validaciones van antes que los escenarios (StubCaido con presupuesto negativo → 400)', async () => {
-      const promesa = stub.consultarEventos({ zonaGeografica: { ciudad: 'StubCaido' }, presupuestoMaximo: -1 });
+      const promesa = stub.consultarEventos({
+        zonaGeografica: { ciudad: 'StubCaido' },
+        presupuestoMaximo: -1,
+      });
       await expect(promesa).rejects.toBeInstanceOf(ErrorValidacion);
     });
 
     it('rango válido y presupuesto 0 → sin errores', async () => {
       await expect(
-        stub.consultarEventos({ presupuestoMaximo: 0, rangoHorario: { inicio, fin } }),
+        stub.consultarEventos({
+          presupuestoMaximo: 0,
+          rangoHorario: { inicio, fin },
+        }),
       ).resolves.toBeDefined();
     });
   });

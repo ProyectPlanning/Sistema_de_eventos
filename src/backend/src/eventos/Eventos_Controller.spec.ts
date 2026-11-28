@@ -36,11 +36,15 @@ describe('aFiltroEventos', () => {
   });
 
   it('presupuesto con decimales se convierte a número', () => {
-    expect(aFiltroEventos({ presupuestoMaximo: '50.5' })).toStrictEqual({ presupuestoMaximo: 50.5 });
+    expect(aFiltroEventos({ presupuestoMaximo: '50.5' })).toStrictEqual({
+      presupuestoMaximo: 50.5,
+    });
   });
 
   it('incluye en zonaGeografica solo los campos presentes', () => {
-    expect(aFiltroEventos({ pais: 'Colombia', departamento: 'Antioquia' })).toStrictEqual({
+    expect(
+      aFiltroEventos({ pais: 'Colombia', departamento: 'Antioquia' }),
+    ).toStrictEqual({
       zonaGeografica: { pais: 'Colombia', departamento: 'Antioquia' },
     });
   });
@@ -59,7 +63,9 @@ describe('FiltroExcepcionesEventos', () => {
   let advertencia: jest.SpyInstance;
 
   beforeEach(() => {
-    advertencia = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    advertencia = jest
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
   });
 
   afterEach(() => {
@@ -73,7 +79,10 @@ describe('FiltroExcepcionesEventos', () => {
     new FiltroExcepcionesEventos().catch(new ErrorValidacion(errores), host);
 
     expect(respuesta.status).toHaveBeenCalledWith(HttpStatus.BAD_REQUEST);
-    expect(respuesta.json).toHaveBeenCalledWith({ codigo: 'FILTRO_INVALIDO', errores });
+    expect(respuesta.json).toHaveBeenCalledWith({
+      codigo: 'FILTRO_INVALIDO',
+      errores,
+    });
   });
 
   it('ServicioNoDisponibleError → 503 SERVICIO_NO_DISPONIBLE y registra advertencia', () => {
@@ -81,10 +90,13 @@ describe('FiltroExcepcionesEventos', () => {
 
     new FiltroExcepcionesEventos().catch(new ServicioNoDisponibleError(), host);
 
-    expect(respuesta.status).toHaveBeenCalledWith(HttpStatus.SERVICE_UNAVAILABLE);
+    expect(respuesta.status).toHaveBeenCalledWith(
+      HttpStatus.SERVICE_UNAVAILABLE,
+    );
     expect(respuesta.json).toHaveBeenCalledWith({
       codigo: 'SERVICIO_NO_DISPONIBLE',
-      mensaje: 'La búsqueda no está disponible por el momento. Intenta más tarde.',
+      mensaje:
+        'La búsqueda no está disponible por el momento. Intenta más tarde.',
     });
     expect(advertencia).toHaveBeenCalled();
   });

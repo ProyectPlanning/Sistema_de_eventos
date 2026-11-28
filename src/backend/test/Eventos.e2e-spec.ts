@@ -44,7 +44,10 @@ describe('GET /api/eventos (contrato C1, e2e)', () => {
 
   const get = (ruta: string) => request(app.getHttpServer()).get(ruta);
 
-  function esperar400(respuesta: request.Response, errores: { campo: string; motivo: string }[]) {
+  function esperar400(
+    respuesta: request.Response,
+    errores: { campo: string; motivo: string }[],
+  ) {
     expect(respuesta.status).toBe(400);
     expect(respuesta.body).toEqual({ codigo: 'FILTRO_INVALIDO', errores });
   }
@@ -71,18 +74,28 @@ describe('GET /api/eventos (contrato C1, e2e)', () => {
     );
 
     it('ciudad=Medellín → eventos vacíos', async () => {
-      const respuesta = await get('/api/eventos?ciudad=Medell%C3%ADn').expect(200);
-      expect(respuesta.body).toEqual({ eventos: [], localesDisponibles: true, externosDisponibles: true });
+      const respuesta = await get('/api/eventos?ciudad=Medell%C3%ADn').expect(
+        200,
+      );
+      expect(respuesta.body).toEqual({
+        eventos: [],
+        localesDisponibles: true,
+        externosDisponibles: true,
+      });
     });
 
     it('ciudad=StubSinExternos → externosDisponibles false', async () => {
-      const respuesta = await get('/api/eventos?ciudad=StubSinExternos').expect(200);
+      const respuesta = await get('/api/eventos?ciudad=StubSinExternos').expect(
+        200,
+      );
       expect(respuesta.body.externosDisponibles).toBe(false);
       expect(respuesta.body.localesDisponibles).toBe(true);
     });
 
     it('ciudad=StubSinLocales → localesDisponibles false', async () => {
-      const respuesta = await get('/api/eventos?ciudad=StubSinLocales').expect(200);
+      const respuesta = await get('/api/eventos?ciudad=StubSinLocales').expect(
+        200,
+      );
       expect(respuesta.body.localesDisponibles).toBe(false);
       expect(respuesta.body.externosDisponibles).toBe(true);
     });
@@ -93,7 +106,9 @@ describe('GET /api/eventos (contrato C1, e2e)', () => {
     });
 
     it('rango válido con zona Z codificada → 200', async () => {
-      await get('/api/eventos?horarioInicio=2026-12-01T18:00:00Z&horarioFin=2026-12-01T22:00:00%2B00:00').expect(200);
+      await get(
+        '/api/eventos?horarioInicio=2026-12-01T18:00:00Z&horarioFin=2026-12-01T22:00:00%2B00:00',
+      ).expect(200);
     });
   });
 
@@ -102,7 +117,8 @@ describe('GET /api/eventos (contrato C1, e2e)', () => {
       const respuesta = await get('/api/eventos?ciudad=StubCaido').expect(503);
       expect(respuesta.body).toEqual({
         codigo: 'SERVICIO_NO_DISPONIBLE',
-        mensaje: 'La búsqueda no está disponible por el momento. Intenta más tarde.',
+        mensaje:
+          'La búsqueda no está disponible por el momento. Intenta más tarde.',
       });
     });
   });
@@ -136,26 +152,37 @@ describe('GET /api/eventos (contrato C1, e2e)', () => {
     });
 
     it('horarioInicio con fecha imposible', async () => {
-      esperar400(await get('/api/eventos?horarioInicio=2026-13-40T18:00:00-05:00'), [
-        { campo: 'horarioInicio', motivo: motivoFecha },
-      ]);
+      esperar400(
+        await get('/api/eventos?horarioInicio=2026-13-40T18:00:00-05:00'),
+        [{ campo: 'horarioInicio', motivo: motivoFecha }],
+      );
     });
 
     it('solo horarioInicio válido → rango incompleto', async () => {
-      esperar400(await get('/api/eventos?horarioInicio=2026-12-01T18:00:00-05:00'), [
-        { campo: 'rangoHorario', motivo: 'rango incompleto' },
-      ]);
+      esperar400(
+        await get('/api/eventos?horarioInicio=2026-12-01T18:00:00-05:00'),
+        [{ campo: 'rangoHorario', motivo: 'rango incompleto' }],
+      );
     });
 
     it('fin anterior al inicio → el fin debe ser posterior al inicio', async () => {
       esperar400(
-        await get('/api/eventos?horarioInicio=2026-12-01T22:00:00-05:00&horarioFin=2026-12-01T18:00:00-05:00'),
-        [{ campo: 'rangoHorario', motivo: 'el fin debe ser posterior al inicio' }],
+        await get(
+          '/api/eventos?horarioInicio=2026-12-01T22:00:00-05:00&horarioFin=2026-12-01T18:00:00-05:00',
+        ),
+        [
+          {
+            campo: 'rangoHorario',
+            motivo: 'el fin debe ser posterior al inicio',
+          },
+        ],
       );
     });
 
     it('dos campos inválidos → 2 errores', async () => {
-      const respuesta = await get('/api/eventos?presupuestoMaximo=abc&horarioFin=x');
+      const respuesta = await get(
+        '/api/eventos?presupuestoMaximo=abc&horarioFin=x',
+      );
 
       expect(respuesta.status).toBe(400);
       expect(respuesta.body.codigo).toBe('FILTRO_INVALIDO');
@@ -169,7 +196,9 @@ describe('GET /api/eventos (contrato C1, e2e)', () => {
     });
 
     it('parámetro repetido (ciudad=a&ciudad=b) → error en ciudad', async () => {
-      esperar400(await get('/api/eventos?ciudad=a&ciudad=b'), [{ campo: 'ciudad', motivo: 'debe ser texto' }]);
+      esperar400(await get('/api/eventos?ciudad=a&ciudad=b'), [
+        { campo: 'ciudad', motivo: 'debe ser texto' },
+      ]);
     });
   });
 

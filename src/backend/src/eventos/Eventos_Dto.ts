@@ -55,10 +55,15 @@ import { Transform } from 'class-transformer';
 import { IsISO8601, IsOptional, IsString, Matches } from 'class-validator';
 
 const aTextoOAusente = ({ value }: { value: unknown }) =>
-  typeof value === 'string' ? (value.trim() === '' ? undefined : value.trim()) : value;
+  typeof value === 'string'
+    ? value.trim() === ''
+      ? undefined
+      : value.trim()
+    : value;
 
 const formatoPresupuesto = /^-?\d+(\.\d{1,2})?$/;
-const formatoFechaHoraConZona = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
+const formatoFechaHoraConZona =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
 
 const motivoTexto = 'debe ser texto';
 const motivoPresupuesto = 'debe ser un número sin separadores';
