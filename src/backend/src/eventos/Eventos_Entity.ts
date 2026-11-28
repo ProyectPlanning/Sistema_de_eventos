@@ -1,7 +1,11 @@
 import type { HorarioEvento } from './Horario_Evento';
 
 export class Tarifa {
-  constructor(readonly nombre: string, readonly precioCop: number, readonly vigente: boolean) {}
+  constructor(
+    readonly nombre: string,
+    readonly precioCop: number,
+    readonly vigente: boolean,
+  ) {}
 }
 
 export interface EventoProps {
@@ -22,8 +26,14 @@ export interface EventoProps {
 }
 
 export class Evento {
-  constructor(readonly props: EventoProps) {}  // T08 agrega las validaciones de invariantes
-  tieneCupoDisponible(): boolean { throw new Error('No implementado (T08)'); }
-  tarifaMinimaVigente(): number | null { throw new Error('No implementado (T08)'); }
-  estaVigente(_ahora: Date): boolean { throw new Error('No implementado (T08)'); }
+  constructor(readonly props: EventoProps) {} // T08 agrega las validaciones de invariantes
+  tieneCupoDisponible(): boolean {
+    throw new Error('No implementado (T08)');
+  }
+  tarifaMinimaVigente(): number | null {
+    throw new Error('No implementado (T08)');
+  }
+  estaVigente(_ahora: Date): boolean {
+    throw new Error('No implementado (T08)');
+  }
 }

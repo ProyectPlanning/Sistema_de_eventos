@@ -8,4 +8,4 @@ import { EventosModule } from './eventos/Eventos_Module';
   controllers: [HealthController],
   providers: [DatabaseService],
 })
-export class AppModule { }
+export class AppModule {}
