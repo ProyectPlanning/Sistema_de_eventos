@@ -8,7 +8,9 @@ describe('HealthController', () => {
   }
 
   it('devuelve database "ok" cuando la consulta resuelve', async () => {
-    const query = jest.fn().mockResolvedValue({ rows: [{ version: 'PostgreSQL 16' }] });
+    const query = jest
+      .fn()
+      .mockResolvedValue({ rows: [{ version: 'PostgreSQL 16' }] });
     const controlador = crearControlador(query);
 
     await expect(controlador.check()).resolves.toEqual({
