@@ -48,3 +48,61 @@ export interface FiltroEventosDTO {
   presupuestoMaximo?: number; // pesos COP
   rangoHorario?: { inicio?: Date; fin?: Date };
 }
+
+// --- Query HTTP de GET /api/eventos (contrato C1). La valida el ValidationPipe del controlador. ---
+// Los imports van aquí (y no arriba) para no tocar la parte existente del archivo; los import se elevan igual.
+import { Transform } from 'class-transformer';
+import { IsISO8601, IsOptional, IsString, Matches } from 'class-validator';
+
+const aTextoOAusente = ({ value }: { value: unknown }) =>
+  typeof value === 'string'
+    ? value.trim() === ''
+      ? undefined
+      : value.trim()
+    : value;
+
+const formatoPresupuesto = /^-?\d+(\.\d{1,2})?$/;
+const formatoFechaHoraConZona =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
+
+const motivoTexto = 'debe ser texto';
+const motivoPresupuesto = 'debe ser un número sin separadores';
+const motivoFechaHora = 'debe ser fecha y hora ISO 8601 con zona';
+
+/** Todos los campos llegan como texto; la conversión a number y Date la hace aFiltroEventos (controlador). */
+export class ConsultaEventosQueryDTO {
+  @Transform(aTextoOAusente)
+  @IsOptional()
+  @IsString({ message: motivoTexto })
+  pais?: string;
+
+  @Transform(aTextoOAusente)
+  @IsOptional()
+  @IsString({ message: motivoTexto })
+  departamento?: string;
+
+  @Transform(aTextoOAusente)
+  @IsOptional()
+  @IsString({ message: motivoTexto })
+  ciudad?: string;
+
+  @Transform(aTextoOAusente)
+  @IsOptional()
+  @IsString({ message: motivoPresupuesto })
+  @Matches(formatoPresupuesto, { message: motivoPresupuesto })
+  presupuestoMaximo?: string;
+
+  @Transform(aTextoOAusente)
+  @IsOptional()
+  @IsString({ message: motivoFechaHora })
+  @Matches(formatoFechaHoraConZona, { message: motivoFechaHora })
+  @IsISO8601({ strict: true }, { message: motivoFechaHora })
+  horarioInicio?: string;
+
+  @Transform(aTextoOAusente)
+  @IsOptional()
+  @IsString({ message: motivoFechaHora })
+  @Matches(formatoFechaHoraConZona, { message: motivoFechaHora })
+  @IsISO8601({ strict: true }, { message: motivoFechaHora })
+  horarioFin?: string;
+}
