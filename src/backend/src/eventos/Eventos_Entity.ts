@@ -1,15 +1,18 @@
+import { ErrorEventoInvalido } from './Eventos_Errores';
 import type { HorarioEvento } from './Horario_Evento';
 
 export class Tarifa {
   constructor(
     readonly nombre: string,
-    readonly precioCop: number,
+    readonly precioCop: number, // pesos COP, NO centavos
     readonly vigente: boolean,
-  ) {}
+  ) {
+    Object.freeze(this);
+  }
 }
 
 export interface EventoProps {
-  id: string;
+  id: string; // con prefijo de la fuente: "LOCAL-12" | "DATOSGOV-a1b2" | "APICOL-45"
   origen: 'LOCAL' | 'EXTERNO';
   titulo: string;
   descripcion: string;
@@ -19,21 +22,113 @@ export interface EventoProps {
   direccion: string | null;
   horario: HorarioEvento;
   tarifas: Tarifa[];
-  capacidadMaxima: number | null;
+  capacidadMaxima: number | null; // null = sin aforo limitado (externos, OQ-01)
   cuposDisponibles: number | null;
   estado: 'VIGENTE' | 'NO_VIGENTE';
   urlOficial: string | null;
 }
 
+/** Datos de un Evento ya validado: no se pueden modificar después de construirlo. */
+export type EventoPropsInmutables = Readonly<Omit<EventoProps, 'tarifas'>> & {
+  readonly tarifas: readonly Tarifa[];
+};
+
 export class Evento {
-  constructor(readonly props: EventoProps) {} // T08 agrega las validaciones de invariantes
+  readonly props: EventoPropsInmutables;
+
+  /** Lanza ErrorEventoInvalido con el primer invariante que no se cumpla (C4). */
+  constructor(props: EventoProps) {
+    validarInvariantes(props);
+    // Copia y congela: `readonly` solo existe en TypeScript, y sin esto alguien podría
+    // modificar las tarifas o los cupos después de validar y romper los invariantes.
+    this.props = Object.freeze({
+      ...props,
+      tarifas: Object.freeze([...props.tarifas]),
+    });
+  }
+
+  /** BR-01: sin aforo limitado siempre hay cupo; si no, debe quedar al menos uno. */
   tieneCupoDisponible(): boolean {
-    throw new Error('No implementado (T08)');
+    const { capacidadMaxima, cuposDisponibles } = this.props;
+    if (capacidadMaxima === null) return true;
+    return cuposDisponibles !== null && cuposDisponibles >= 1;
   }
+
+  /** Menor precioCop entre las tarifas vigentes; null si no hay ninguna vigente. */
   tarifaMinimaVigente(): number | null {
-    throw new Error('No implementado (T08)');
+    const precios = this.props.tarifas
+      .filter((tarifa) => tarifa.vigente)
+      .map((tarifa) => tarifa.precioCop);
+    return precios.length === 0 ? null : Math.min(...precios);
   }
-  estaVigente(_ahora: Date): boolean {
-    throw new Error('No implementado (T08)');
+
+  estaVigente(ahora: Date): boolean {
+    return (
+      this.props.estado === 'VIGENTE' && this.props.horario.estaVigente(ahora)
+    );
+  }
+}
+
+/**
+ * Invariantes de C4, en el orden del contrato. Además de C4 (desviación acordada):
+ * capacidad y cupos deben ser enteros y los precios, números finitos (evita NaN/Infinity
+ * que pueden llegar al convertir DECIMAL de la BD o JSON de las APIs externas).
+ */
+function validarInvariantes(p: EventoProps): void {
+  const { capacidadMaxima: capacidad, cuposDisponibles: cupos } = p;
+
+  if ((capacidad === null) !== (cupos === null)) {
+    throw new ErrorEventoInvalido(
+      'capacidadMaxima',
+      'capacidadMaxima y cuposDisponibles deben ser ambos nulos o ambos no nulos',
+    );
+  }
+
+  if (capacidad !== null && cupos !== null) {
+    if (!Number.isInteger(capacidad)) {
+      throw new ErrorEventoInvalido(
+        'capacidadMaxima',
+        'debe ser un número entero',
+      );
+    }
+    if (!Number.isInteger(cupos)) {
+      throw new ErrorEventoInvalido(
+        'cuposDisponibles',
+        'debe ser un número entero',
+      );
+    }
+    if (cupos < 0 || cupos > capacidad) {
+      throw new ErrorEventoInvalido(
+        'cuposDisponibles',
+        'debe cumplir 0 ≤ cuposDisponibles ≤ capacidadMaxima',
+      );
+    }
+  }
+
+  for (const tarifa of p.tarifas) {
+    if (!Number.isFinite(tarifa.precioCop)) {
+      throw new ErrorEventoInvalido(
+        'tarifas',
+        `el precio de "${tarifa.nombre}" debe ser un número finito`,
+      );
+    }
+    if (tarifa.precioCop < 0) {
+      throw new ErrorEventoInvalido(
+        'tarifas',
+        `el precio de "${tarifa.nombre}" no puede ser negativo`,
+      );
+    }
+  }
+
+  if (!p.horario.esValido()) {
+    throw new ErrorEventoInvalido('horario', 'el horario no es válido');
+  }
+
+  // Un EXTERNO sí puede venir sin tarifas (OQ-01).
+  if (p.origen === 'LOCAL' && p.tarifas.length === 0) {
+    throw new ErrorEventoInvalido(
+      'tarifas',
+      'un evento LOCAL debe tener al menos una tarifa',
+    );
   }
 }
