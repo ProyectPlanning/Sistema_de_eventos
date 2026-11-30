@@ -106,10 +106,10 @@ describe('Evento', () => {
       expect(() => new Evento(propsExterno())).not.toThrow();
     });
 
-    it('acepta capacidad 0 con 0 cupos (evento agotado)', () => {
+    it('acepta un evento agotado: 0 cupos con capacidad 20 (como E2)', () => {
       expect(
         () =>
-          new Evento(propsLocal({ capacidadMaxima: 0, cuposDisponibles: 0 })),
+          new Evento(propsLocal({ capacidadMaxima: 20, cuposDisponibles: 0 })),
       ).not.toThrow();
     });
 
@@ -154,7 +154,6 @@ describe('Evento', () => {
     it.each([
       ['cupos negativos', 100, -1],
       ['más cupos que capacidad', 100, 101],
-      ['capacidad negativa', -1, 0],
     ])(
       'debe cumplirse 0 ≤ cupos ≤ capacidad (%s)',
       (_caso, capacidadMaxima, cuposDisponibles) => {
@@ -162,6 +161,19 @@ describe('Evento', () => {
           propsLocal({ capacidadMaxima, cuposDisponibles }),
         );
         expect(error.campo).toBe('cuposDisponibles');
+      },
+    );
+
+    it.each([
+      ['capacidad 0 con 0 cupos', 0, 0],
+      ['capacidad negativa', -1, 0],
+    ])(
+      'la capacidad debe ser mayor que 0 (%s)',
+      (_caso, capacidadMaxima, cuposDisponibles) => {
+        const error = errorAlConstruir(
+          propsLocal({ capacidadMaxima, cuposDisponibles }),
+        );
+        expect(error.campo).toBe('capacidadMaxima');
       },
     );
 
@@ -218,6 +230,68 @@ describe('Evento', () => {
       const error = errorAlConstruir(propsLocal({ tarifas: [] }));
       expect(error.name).toBe('ErrorEventoInvalido');
       expect(error.message).toBe(`${error.campo}: ${error.motivo}`);
+    });
+  });
+
+  describe('constructor: prefijo del id según el origen', () => {
+    it.each([
+      ['LOCAL', 'LOCAL-12'],
+      ['EXTERNO', 'DATOSGOV-a1b2'],
+      ['EXTERNO', 'APICOL-45'],
+    ] as const)('acepta un %s con id "%s"', (origen, id) => {
+      const props =
+        origen === 'LOCAL' ? propsLocal({ id }) : propsExterno({ id });
+      expect(() => new Evento(props)).not.toThrow();
+    });
+
+    it.each([
+      ['sin prefijo', 'LOCAL', '12'],
+      ['vacío', 'LOCAL', ''],
+      ['con solo el prefijo', 'LOCAL', 'LOCAL-'],
+      ['con prefijo en minúscula', 'LOCAL', 'local-12'],
+      ['con prefijo externo en un LOCAL', 'LOCAL', 'APICOL-1'],
+      ['con prefijo local en un EXTERNO', 'EXTERNO', 'LOCAL-5'],
+    ] as const)('rechaza un id %s (%s, "%s")', (_caso, origen, id) => {
+      const props =
+        origen === 'LOCAL' ? propsLocal({ id }) : propsExterno({ id });
+      const error = errorAlConstruir(props);
+      expect(error.campo).toBe('id');
+    });
+
+    it('el motivo dice qué prefijos acepta cada origen', () => {
+      expect(errorAlConstruir(propsLocal({ id: '12' })).motivo).toContain(
+        'LOCAL-',
+      );
+      expect(errorAlConstruir(propsExterno({ id: '12' })).motivo).toContain(
+        'DATOSGOV- o APICOL-',
+      );
+    });
+  });
+
+  describe('constructor: orden cuando fallan varias reglas a la vez', () => {
+    it.each<[string, Partial<EventoProps>, string]>([
+      [
+        'aforo incompleto y precio negativo → capacidadMaxima (C4: regla 1 antes que la 3)',
+        {
+          capacidadMaxima: 100,
+          cuposDisponibles: null,
+          tarifas: [new Tarifa('Error', -1, true)],
+        },
+        'capacidadMaxima',
+      ],
+      [
+        'horario inválido y LOCAL sin tarifas → horario (C4: regla 4 antes que la 5)',
+        { horario: new HorarioFalso(false), tarifas: [] },
+        'horario',
+      ],
+      [
+        'precio negativo e id sin prefijo → tarifas (el id se revisa después de C4)',
+        { id: '12', tarifas: [new Tarifa('Error', -1, true)] },
+        'tarifas',
+      ],
+    ])('%s', (_caso, cambios, campoEsperado) => {
+      const error = errorAlConstruir(propsLocal(cambios));
+      expect(error.campo).toBe(campoEsperado);
     });
   });
 
