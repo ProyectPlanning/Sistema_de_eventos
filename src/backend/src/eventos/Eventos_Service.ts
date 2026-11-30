@@ -3,14 +3,14 @@ import { IRepositorioDeEventos } from './Eventos_Repository';
 import { IProveedorEventosExternos } from './Proveedor_Eventos_Externos';
 import type { FiltroEventosDTO, ResultadoConsultaDTO,EventoDTO } from './Eventos_Dto';
 import { Evento } from './Eventos_Entity';
-import { ErrorValidacion, ServicioNoDisponibleError } from './Eventos_Errores';
+import { ErrorValidacion, ServicioNoDisponibleError,ErrorRepositorio, ErrorProveedorExterno } from './Eventos_Errores';
 
 @Injectable()
 export class ConsultadorEventos {
   constructor(
     private readonly repositorio: IRepositorioDeEventos,
     private readonly proveedorExterno: IProveedorEventosExternos,
-    // T05 define cómo se inyecta el reloj (token) al registrar este provider.
+    private readonly reloj: () => Date
   ) {}
   private validarCoherenciaFiltro(filtro: FiltroEventosDTO): void { // validación de presupuesto y del rango horario
     if (
@@ -18,17 +18,19 @@ export class ConsultadorEventos {
       (Number.isNaN(filtro.presupuestoMaximo) || filtro.presupuestoMaximo < 0)
     ) {
       throw new ErrorValidacion(
-        [{campo:'presupuestoMaximo',motivo:'El presupuesto máximo no puede ser negativo.'}]
+        [{campo:'presupuestoMaximo',motivo:'no puede ser negativo'}]
       );
     }
 
     const inicio = filtro.rangoHorario?.inicio;
     const fin = filtro.rangoHorario?.fin;
-
+    if((inicio!==undefined && fin==undefined) || (inicio==undefined  && fin!==undefined)){
+      throw new ErrorValidacion([{campo:'rangoHorario',motivo:'rango incompleto'}])
+    }
     if (inicio !== undefined && fin !== undefined) {
       if (inicio.getTime() >= fin.getTime()) {
         throw new ErrorValidacion(
-          [{campo:'rangoHorario',motivo:'La fecha de inicio debe ser anterior a la fecha de fin.'}]
+          [{campo:'rangoHorario',motivo:'el fin debe ser posterior al inicio'}]
         );
       }
     }
@@ -65,8 +67,11 @@ export class ConsultadorEventos {
         filtro.presupuestoMaximo,
       );
     } catch (error) {
-      localesDisponibles = false; // EXCEPCIÓN C: eventos locales no disponibles
-      eventosLocales = [];
+       // EXCEPCIÓN C: eventos locales no disponibles
+      if (error instanceof ErrorRepositorio) { 
+        localesDisponibles = false; 
+      } 
+      else { throw error;}
     
     }
 
@@ -76,12 +81,13 @@ export class ConsultadorEventos {
         await this.proveedorExterno.obtenerEventosExternos(filtro); // obteniendo eventos externos
       eventosExternos = respuestaExterna;
     } catch (error) {
-
-      if (!localesDisponibles) {
-        throw new ServicioNoDisponibleError; // EXCEPCIÓN D: ambas fuentes fallaron
+      if(error instanceof ErrorProveedorExterno){
+        if (!localesDisponibles) {
+          throw new ServicioNoDisponibleError; // EXCEPCIÓN D: ambas fuentes fallaron
+        }
+        externosDisponibles = false; // EXCEPCIÓN B:eventos externos no disponibles
+        eventosExternos = [];
       }
-      externosDisponibles = false; // EXCEPCIÓN B:eventos externos no disponibles
-      eventosExternos = [];
      
     }
 
@@ -89,10 +95,10 @@ export class ConsultadorEventos {
 
     const listaFinal: EventoDTO[] = [];
     for (const evento of eventosCandidatos) {
-      if (evento.tieneCupoDisponible()) { // BR-01: el evento debe tener al menos un cupo disponible en alguna de sus tarifas
+      if (evento.tieneCupoDisponible() && evento.estaVigente(this.reloj())) { // BR-01: el evento debe tener al menos un cupo disponible y estar vigente
         if (
           !filtro.rangoHorario ||
-          evento.props.horario.coincideConRango(filtro.rangoHorario.inicio,filtro.rangoHorario.fin)
+          (filtro.rangoHorario.inicio && filtro.rangoHorario.fin && evento.props.horario.coincideConRango(filtro.rangoHorario.inicio,filtro.rangoHorario.fin))
         ) {
           listaFinal.push(this.mapearADTO(evento));
         }
