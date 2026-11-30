@@ -12,7 +12,7 @@ export class Tarifa {
 }
 
 export interface EventoProps {
-  id: string; // con prefijo de la fuente: "LOCAL-12" | "DATOSGOV-a1b2" | "APICOL-45"
+  id: string; // "LOCAL-12" | "DATOSGOV-a1b2" | "APICOL-45": el constructor valida el prefijo
   origen: 'LOCAL' | 'EXTERNO';
   titulo: string;
   descripcion: string;
@@ -69,10 +69,19 @@ export class Evento {
   }
 }
 
+/** Prefijo del id según la fuente del evento (C4, C5 y C6). */
+const PREFIJOS_POR_ORIGEN: Record<EventoProps['origen'], readonly string[]> = {
+  LOCAL: ['LOCAL-'],
+  EXTERNO: ['DATOSGOV-', 'APICOL-'],
+};
+
 /**
- * Invariantes de C4, en el orden del contrato. Además de C4 (desviación acordada):
- * capacidad y cupos deben ser enteros y los precios, números finitos (evita NaN/Infinity
- * que pueden llegar al convertir DECIMAL de la BD o JSON de las APIs externas).
+ * Invariantes de C4, en el orden del contrato. Además de C4 (desviaciones acordadas):
+ * - capacidad y cupos deben ser enteros y los precios, números finitos (evita NaN/Infinity
+ *   que pueden llegar al convertir DECIMAL de la BD o JSON de las APIs externas);
+ * - la capacidad, si existe, debe ser mayor que 0 (igual que el CHECK de la BD, T-09);
+ * - el id debe llevar el prefijo de su origen (revisión de T-08), al final para no
+ *   cambiar el orden de las cinco condiciones de C4.
  */
 function validarInvariantes(p: EventoProps): void {
   const { capacidadMaxima: capacidad, cuposDisponibles: cupos } = p;
@@ -90,6 +99,9 @@ function validarInvariantes(p: EventoProps): void {
         'capacidadMaxima',
         'debe ser un número entero',
       );
+    }
+    if (capacidad <= 0) {
+      throw new ErrorEventoInvalido('capacidadMaxima', 'debe ser mayor que 0');
     }
     if (!Number.isInteger(cupos)) {
       throw new ErrorEventoInvalido(
@@ -129,6 +141,17 @@ function validarInvariantes(p: EventoProps): void {
     throw new ErrorEventoInvalido(
       'tarifas',
       'un evento LOCAL debe tener al menos una tarifa',
+    );
+  }
+
+  const prefijos = PREFIJOS_POR_ORIGEN[p.origen];
+  const idConPrefijo = prefijos.some(
+    (prefijo) => p.id.startsWith(prefijo) && p.id.length > prefijo.length,
+  );
+  if (!idConPrefijo) {
+    throw new ErrorEventoInvalido(
+      'id',
+      `un evento ${p.origen} debe tener un id que empiece por ${prefijos.join(' o ')}`,
     );
   }
 }
