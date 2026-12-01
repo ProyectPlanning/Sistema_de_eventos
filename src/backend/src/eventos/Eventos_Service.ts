@@ -4,6 +4,7 @@ import { IProveedorEventosExternos } from './Proveedor_Eventos_Externos';
 import type { FiltroEventosDTO, ResultadoConsultaDTO,EventoDTO } from './Eventos_Dto';
 import { Evento } from './Eventos_Entity';
 import { ErrorValidacion, ServicioNoDisponibleError,ErrorRepositorio, ErrorProveedorExterno } from './Eventos_Errores';
+import { esFechaValida } from './Horario_Evento';
 
 @Injectable()
 export class ConsultadorEventos {
