@@ -89,6 +89,8 @@ export class ConsultadorEventos {
         externosDisponibles = false; // EXCEPCIÓN B:eventos externos no disponibles
         eventosExternos = [];
       }
+      else { throw error;}
+    
      
     }
 
