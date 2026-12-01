@@ -28,7 +28,11 @@ export interface EventoProps {
   urlOficial: string | null;
 }
 
-/** Datos de un Evento ya validado: no se pueden modificar después de construirlo. */
+/**
+ * Datos de un Evento ya validado: no se pueden modificar después de construirlo.
+ * Límite conocido: el horario no se congela (es un objeto de T-07 que comparte quien
+ * lo creó), así que sus fechas todavía podrían modificarse por fuera.
+ */
 export type EventoPropsInmutables = Readonly<Omit<EventoProps, 'tarifas'>> & {
   readonly tarifas: readonly Tarifa[];
 };
@@ -39,8 +43,9 @@ export class Evento {
   /** Lanza ErrorEventoInvalido con el primer invariante que no se cumpla (C4). */
   constructor(props: EventoProps) {
     validarInvariantes(props);
-    // Copia y congela: `readonly` solo existe en TypeScript, y sin esto alguien podría
-    // modificar las tarifas o los cupos después de validar y romper los invariantes.
+    // Copia y congela los datos y las tarifas: `readonly` solo existe en TypeScript, y sin
+    // esto alguien podría modificarlos después de validar y romper los invariantes.
+    // El horario no se congela (ver EventoPropsInmutables).
     this.props = Object.freeze({
       ...props,
       tarifas: Object.freeze([...props.tarifas]),
@@ -70,7 +75,7 @@ export class Evento {
 }
 
 /** Prefijo del id según la fuente del evento (C4, C5 y C6). */
-const PREFIJOS_POR_ORIGEN: Record<EventoProps['origen'], readonly string[]> = {
+const prefijosPorOrigen: Record<EventoProps['origen'], readonly string[]> = {
   LOCAL: ['LOCAL-'],
   EXTERNO: ['DATOSGOV-', 'APICOL-'],
 };
@@ -144,7 +149,7 @@ function validarInvariantes(p: EventoProps): void {
     );
   }
 
-  const prefijos = PREFIJOS_POR_ORIGEN[p.origen];
+  const prefijos = prefijosPorOrigen[p.origen];
   const idConPrefijo = prefijos.some(
     (prefijo) => p.id.startsWith(prefijo) && p.id.length > prefijo.length,
   );
