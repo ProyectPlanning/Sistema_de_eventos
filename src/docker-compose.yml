@@ -12,6 +12,9 @@ services:
       POSTGRES_DB: ${DB_NAME}
     volumes:
       - db_data:/var/lib/postgresql/data
+      # Esquema y semilla (T-09): PostgreSQL los ejecuta solo al crear el volumen.
+      - ./db/01_Esquema.sql:/docker-entrypoint-initdb.d/01_Esquema.sql:ro
+      - ./db/02_Semilla.sql:/docker-entrypoint-initdb.d/02_Semilla.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
       interval: 5s
