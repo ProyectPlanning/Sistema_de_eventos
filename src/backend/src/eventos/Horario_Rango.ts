@@ -1,5 +1,10 @@
 import type { HorarioDTO } from './Eventos_Dto';
-import { HorarioEvento,esFechaValida,seSolapan,aIsoBogota } from './Horario_Evento';
+import {
+  HorarioEvento,
+  esFechaValida,
+  seSolapan,
+  aIsoBogota,
+} from './Horario_Evento';
 
 export class HorarioRango extends HorarioEvento {
   readonly tipo = 'RANGO' as const;
@@ -35,7 +40,10 @@ export class HorarioRango extends HorarioEvento {
   }
 
   aDTO(): HorarioDTO {
-    return { tipo: 'RANGO', inicio: aIsoBogota(this.inicio), fin: aIsoBogota(this.fin) };
+    return {
+      tipo: 'RANGO',
+      inicio: aIsoBogota(this.inicio),
+      fin: aIsoBogota(this.fin),
+    };
   }
-
 }

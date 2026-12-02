@@ -1,5 +1,16 @@
 import type { DiaSemana, HorarioDTO } from './Eventos_Dto';
-import { seSolapan,HorarioEvento,DIAS_SEMANA,minutosDeHora,diaDeFecha,diaDeSemana,esFechaValida,instante,INDICE_DIA,diaBogota } from './Horario_Evento';
+import {
+  seSolapan,
+  HorarioEvento,
+  diasSemana,
+  minutosDeHora,
+  diaDeFecha,
+  diaDeSemana,
+  esFechaValida,
+  instante,
+  indiceDia,
+  diaBogota,
+} from './Horario_Evento';
 
 export class HorarioRecurrente extends HorarioEvento {
   readonly tipo = 'RECURRENTE' as const;
@@ -8,7 +19,12 @@ export class HorarioRecurrente extends HorarioEvento {
   readonly horaFin: string; // HH:mm
   readonly fechaLimite: string; // YYYY-MM-DD
 
-  constructor(diasSemana: DiaSemana[], horaInicio: string, horaFin: string, fechaLimite: string) {
+  constructor(
+    diasSemana: DiaSemana[],
+    horaInicio: string,
+    horaFin: string,
+    fechaLimite: string,
+  ) {
     super();
     this.diasSemana = diasSemana;
     this.horaInicio = horaInicio;
@@ -17,8 +33,9 @@ export class HorarioRecurrente extends HorarioEvento {
   }
 
   esValido(): boolean {
-    if (!Array.isArray(this.diasSemana) || this.diasSemana.length === 0) return false;
-    if (!this.diasSemana.every((d) => DIAS_SEMANA.includes(d))) return false;
+    if (!Array.isArray(this.diasSemana) || this.diasSemana.length === 0)
+      return false;
+    if (!this.diasSemana.every((d) => diasSemana.includes(d))) return false;
     if (new Set(this.diasSemana).size !== this.diasSemana.length) return false;
     const ini = minutosDeHora(this.horaInicio);
     const fin = minutosDeHora(this.horaFin);
@@ -29,14 +46,18 @@ export class HorarioRecurrente extends HorarioEvento {
    * Ocurrencias [inicio, fin) (ms UTC) cuyo día programado está en [desdeDia, hastaDia]
    * y además ≤ fechaLimite. Se asume que el horario es válido.
    */
-  private *ocurrencias(desdeDia: number, hastaDia: number): Generator<[number, number]> {
+  private *ocurrencias(
+    desdeDia: number,
+    hastaDia: number,
+  ): Generator<[number, number]> {
     const ini = minutosDeHora(this.horaInicio)!;
     let fin = minutosDeHora(this.horaFin)!;
     if (fin < ini) fin += 24 * 60; // termina al día siguiente
     const limite = Math.min(hastaDia, diaDeFecha(this.fechaLimite)!);
-    const dias = new Set(this.diasSemana.map((d) => INDICE_DIA[d]));
+    const dias = new Set(this.diasSemana.map((d) => indiceDia[d]));
     for (let dia = desdeDia; dia <= limite; dia++) {
-      if (dias.has(diaDeSemana(dia))) yield [instante(dia, ini), instante(dia, fin)];
+      if (dias.has(diaDeSemana(dia)))
+        yield [instante(dia, ini), instante(dia, fin)];
     }
   }
 
@@ -56,7 +77,10 @@ export class HorarioRecurrente extends HorarioEvento {
     const ti = inicio.getTime();
     const tf = fin.getTime();
     // Incluye el día anterior al inicio del usuario por si esa ocurrencia cruza la medianoche.
-    for (const [oi, of] of this.ocurrencias(diaBogota(inicio) - 1, diaBogota(fin))) {
+    for (const [oi, of] of this.ocurrencias(
+      diaBogota(inicio) - 1,
+      diaBogota(fin),
+    )) {
       if (seSolapan(oi, of, ti, tf)) return true;
     }
     return false;
