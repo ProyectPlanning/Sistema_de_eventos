@@ -1,29 +1,49 @@
 import type { HorarioDTO } from './Eventos_Dto';
-import { HorarioEvento } from './Horario_Evento';
+import {
+  HorarioEvento,
+  esFechaValida,
+  seSolapan,
+  aIsoBogota,
+} from './Horario_Evento';
 
 export class HorarioRango extends HorarioEvento {
   readonly tipo = 'RANGO' as const;
+  readonly inicio: Date;
+  readonly fin: Date;
 
-  constructor(
-    readonly inicio: Date,
-    readonly fin: Date,
-  ) {
+  constructor(inicio: Date, fin: Date) {
     super();
+    this.inicio = inicio;
+    this.fin = fin;
   }
 
   esValido(): boolean {
-    throw new Error('No implementado (T07)');
+    return (
+      esFechaValida(this.inicio) &&
+      esFechaValida(this.fin) &&
+      this.fin.getTime() > this.inicio.getTime()
+    );
   }
 
-  estaVigente(_ahora: Date): boolean {
-    throw new Error('No implementado (T07)');
+  estaVigente(ahora: Date): boolean {
+    return this.esValido() && this.fin.getTime() > ahora.getTime();
   }
 
-  coincideConRango(_inicio: Date, _fin: Date): boolean {
-    throw new Error('No implementado (T13)');
+  coincideConRango(inicio: Date, fin: Date): boolean {
+    if (!this.esValido()) return false;
+    return seSolapan(
+      this.inicio.getTime(),
+      this.fin.getTime(),
+      inicio.getTime(),
+      fin.getTime(),
+    );
   }
 
   aDTO(): HorarioDTO {
-    throw new Error('No implementado (T07)');
+    return {
+      tipo: 'RANGO',
+      inicio: aIsoBogota(this.inicio),
+      fin: aIsoBogota(this.fin),
+    };
   }
 }
