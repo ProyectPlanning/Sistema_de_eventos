@@ -29,7 +29,8 @@ export class HorarioRango extends HorarioEvento {
     return this.esValido() && this.fin.getTime() > ahora.getTime();
   }
 
-  coincideConRango(inicio: Date, fin: Date): boolean { // El rango del usuario lo valida el servicio
+  coincideConRango(inicio: Date, fin: Date): boolean {
+    // El rango del usuario lo valida el servicio
     if (!this.esValido()) return false;
     return seSolapan(
       this.inicio.getTime(),
