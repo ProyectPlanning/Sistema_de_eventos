@@ -177,3 +177,84 @@ describe('Horarios (SCRUM-42)', () => {
     });
   });
 });
+
+describe('HorarioRango - solapamiento (SCRUM-44)', () => {
+  it.each([
+    [
+      'varios días: usuario dentro, el 2 dic',
+      b('2026-12-01T10:00'),
+      b('2026-12-03T18:00'),
+      b('2026-12-02T12:00'),
+      b('2026-12-02T14:00'),
+      true,
+    ],
+    [
+      'varios días: usuario después, el 4 dic',
+      b('2026-12-01T10:00'),
+      b('2026-12-03T18:00'),
+      b('2026-12-04T12:00'),
+      b('2026-12-04T14:00'),
+      false,
+    ],
+    [
+      'varios días: usuario antes, el 30 nov',
+      b('2026-12-01T10:00'),
+      b('2026-12-03T18:00'),
+      b('2026-11-30T12:00'),
+      b('2026-11-30T14:00'),
+      false,
+    ],
+    [
+      'medianoche: usuario al día siguiente solapa (00:30–02:00)',
+      b(`${hoy}T23:00`),
+      b(`${manana}T01:00`),
+      b(`${manana}T00:30`),
+      b(`${manana}T02:00`),
+      true,
+    ],
+    [
+      'medianoche: usuario al día siguiente en el borde (01:00–03:00)',
+      b(`${hoy}T23:00`),
+      b(`${manana}T01:00`),
+      b(`${manana}T01:00`),
+      b(`${manana}T03:00`),
+      false,
+    ],
+    [
+      'otro borde: evento 22:00–23:00 con usuario 18:00–22:00',
+      b(`${hoy}T22:00`),
+      b(`${hoy}T23:00`),
+      b(`${hoy}T18:00`),
+      b(`${hoy}T22:00`),
+      false,
+    ],
+    [
+      'contención: evento contiene al usuario',
+      b(`${hoy}T17:00`),
+      b(`${hoy}T23:00`),
+      b(`${hoy}T18:00`),
+      b(`${hoy}T22:00`),
+      true,
+    ],
+    [
+      'contención: usuario contiene al evento',
+      b(`${hoy}T19:00`),
+      b(`${hoy}T21:00`),
+      b(`${hoy}T18:00`),
+      b(`${hoy}T22:00`),
+      true,
+    ],
+    [
+      'horario inválido (fin < inicio) devuelve false',
+      b(`${hoy}T21:00`),
+      b(`${hoy}T19:00`),
+      b(`${hoy}T18:00`),
+      b(`${hoy}T22:00`),
+      false,
+    ],
+  ])('%s', (_caso, evInicio, evFin, usrInicio, usrFin, esperado) => {
+    expect(
+      new HorarioRango(evInicio, evFin).coincideConRango(usrInicio, usrFin),
+    ).toBe(esperado);
+  });
+});
