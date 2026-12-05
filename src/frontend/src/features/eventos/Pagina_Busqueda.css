@@ -1,0 +1,147 @@
+/* Estilos de la pantalla de búsqueda, colores de index.css. */
+.busqueda {
+  text-align: left;
+  padding: 24px;
+}
+
+.busqueda h1 {
+  font-size: 32px;
+  margin: 0 0 24px;
+}
+
+.busqueda-formulario {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+  align-items: end;
+  margin-bottom: 24px;
+}
+
+.busqueda-formulario label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+  color: var(--text-h);
+}
+
+/* El desplegable de País usa el mismo estilo que los campos de texto. */
+.busqueda-formulario input,
+.busqueda-formulario select {
+  padding: 8px 10px;
+  font: inherit;
+  color: var(--text-h);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.busqueda-formulario button {
+  padding: 9px 16px;
+  font: inherit;
+  color: #3d423f;
+  background: var(--accent);
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.busqueda-formulario button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.mensaje-error {
+  color: crimson;
+}
+
+.lista-eventos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
+}
+
+.tarjeta-evento {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}
+
+.tarjeta-evento h2 {
+  margin: 0;
+}
+
+.tarjeta-evento dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.tarjeta-evento dt {
+  color: var(--text-h);
+}
+
+.tarjeta-evento dd {
+  margin: 0;
+}
+
+.etiqueta-externa {
+  align-self: flex-start;
+  padding: 2px 8px;
+  font-size: 12px;
+  color: var(--text-h);
+  background: var(--accent-bg);
+  border: 1px solid var(--accent-border);
+  border-radius: 999px;
+}
+
+.campo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sugerencias {
+  position: relative;
+}
+
+.sugerencias input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* Lista flotante: no empuja el resto del formulario y tiene scroll si es larga. */
+.sugerencias-lista {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  max-height: 220px;
+  margin: 4px 0 0;
+  padding: 4px 0;
+  overflow-y: auto;
+  list-style: none;
+  text-align: left;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: var(--shadow);
+}
+
+.sugerencias-lista li {
+  padding: 6px 10px;
+  color: var(--text-h);
+  cursor: pointer;
+}
+
+.sugerencias-lista li:hover,
+.sugerencias-lista li[aria-selected='true'] {
+  background: var(--accent-bg);
+}
