@@ -71,7 +71,7 @@ export default function PaginaBusqueda() {
             ))}
           </select>
         </label>
-        /* Departamento y Ciudad usan sugerencias propias que ignoran tildes, el texto sigue siendo libre (para usar StubCaido y demás). */
+        /** Departamento y Ciudad usan sugerencias propias que ignoran tildes, el texto sigue siendo libre (para usar StubCaido y demás). */
         <CampoSugerencias
           etiqueta="Departamento"
           valor={departamento}
