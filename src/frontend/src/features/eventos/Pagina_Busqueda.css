@@ -25,7 +25,9 @@
   color: var(--text-h);
 }
 
-.busqueda-formulario input {
+/* El desplegable de País usa el mismo estilo que los campos de texto. */
+.busqueda-formulario input,
+.busqueda-formulario select {
   padding: 8px 10px;
   font: inherit;
   color: var(--text-h);
@@ -37,7 +39,7 @@
 .busqueda-formulario button {
   padding: 9px 16px;
   font: inherit;
-  color: #A8ADAA;
+  color: #3d423f;
   background: var(--accent);
   border: 0;
   border-radius: 6px;
@@ -97,4 +99,49 @@
   background: var(--accent-bg);
   border: 1px solid var(--accent-border);
   border-radius: 999px;
+}
+
+.campo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sugerencias {
+  position: relative;
+}
+
+.sugerencias input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* Lista flotante: no empuja el resto del formulario y tiene scroll si es larga. */
+.sugerencias-lista {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  max-height: 220px;
+  margin: 4px 0 0;
+  padding: 4px 0;
+  overflow-y: auto;
+  list-style: none;
+  text-align: left;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: var(--shadow);
+}
+
+.sugerencias-lista li {
+  padding: 6px 10px;
+  color: var(--text-h);
+  cursor: pointer;
+}
+
+.sugerencias-lista li:hover,
+.sugerencias-lista li[aria-selected='true'] {
+  background: var(--accent-bg);
 }

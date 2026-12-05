@@ -6,7 +6,14 @@ import {
   formatearPresupuestoEscrito,
   presupuestoSinSeparadores,
 } from './Formato_Evento';
+import CampoSugerencias from './Campo_Sugerencias';
 import TarjetaEvento from './Tarjeta_Evento';
+import {
+  DEPARTAMENTOS,
+  PAISES,
+  ciudadesSugeridas,
+  nombreOficial,
+} from './Ubicaciones_Colombia';
 import './Pagina_Busqueda.css';
 
 /** Fases de la búsqueda*/
@@ -19,7 +26,8 @@ type Estado =
 
 /** Pantalla de búsqueda (T-03): filtros y tarjetas con los eventos. */
 export default function PaginaBusqueda() {
-  const [pais, setPais] = useState('');
+  const [pais, setPais] = useState(PAISES[0]);
+  // Colombia viene elegido desde el inicio porque es la única opción por ahora.
   const [departamento, setDepartamento] = useState('');
   const [ciudad, setCiudad] = useState('');
   const [presupuesto, setPresupuesto] = useState('');
@@ -32,8 +40,9 @@ export default function PaginaBusqueda() {
 
     const respuesta = await buscarEventos({
       pais,
-      departamento,
-      ciudad,
+      departamento: nombreOficial(DEPARTAMENTOS, departamento),
+      // Se envía el nombre oficial (como en la BD) si lo escrito equivale a uno de la lista; si no, el texto libre.
+      ciudad: nombreOficial(ciudadesSugeridas(departamento), ciudad),
       presupuestoMaximo: presupuestoSinSeparadores(presupuesto),
       // Sin separadores de 3 dígitos (D-11).
     });
@@ -54,28 +63,30 @@ export default function PaginaBusqueda() {
       <form onSubmit={enviar} className="busqueda-formulario">
         <label>
           País
-          <input
-            value={pais}
-            onChange={(e) => setPais(e.target.value)}
-            placeholder="Colombia"
-          />
+          <select value={pais} onChange={(e) => setPais(e.target.value)}>
+            {PAISES.map((nombre) => (
+              <option key={nombre} value={nombre}>
+                {nombre}
+              </option>
+            ))}
+          </select>
         </label>
-        <label>
-          Departamento
-          <input
-            value={departamento}
-            onChange={(e) => setDepartamento(e.target.value)}
-            placeholder="Bogotá D.C."
-          />
-        </label>
-        <label>
-          Ciudad
-          <input
-            value={ciudad}
-            onChange={(e) => setCiudad(e.target.value)}
-            placeholder="Bogotá"
-          />
-        </label>
+        /* Departamento y Ciudad usan sugerencias propias que ignoran tildes, el texto sigue siendo libre (para usar StubCaido y demás). */
+        <CampoSugerencias
+          etiqueta="Departamento"
+          valor={departamento}
+          alCambiar={setDepartamento}
+          placeholder="Bogotá D.C."
+          sugerencias={DEPARTAMENTOS}
+        />
+        <CampoSugerencias
+          etiqueta="Ciudad"
+          valor={ciudad}
+          alCambiar={setCiudad}
+          placeholder="Bogotá"
+          sugerencias={ciudadesSugeridas(departamento)}
+          // Se recalcula en cada tecla: cambia según el departamento escrito.
+        />
         <label>
           Presupuesto máximo (COP)
           <input

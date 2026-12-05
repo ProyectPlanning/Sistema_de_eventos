@@ -27,6 +27,19 @@ export function presupuestoSinSeparadores(texto: string): string {
   return texto.replace(/\D/g, '');
 }
 
+const formatoPesosEnteros = new Intl.NumberFormat('es-CO', {
+  useGrouping: 'always',
+  maximumFractionDigits: 0,
+});
+// Para precios enteros: "$20.000". "always" obliga a poner el punto desde los miles.
+
+const formatoPesosConCentavos = new Intl.NumberFormat('es-CO', {
+  useGrouping: 'always',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+// Para precios con centavos: siempre 2 decimales, así 20000.5 se ve "$20.000,50" y no ",5".
+
 /**
  * Formatea el texto del precio:
  * - `null`: "Precio no disponible" (D-16).
@@ -36,8 +49,11 @@ export function presupuestoSinSeparadores(texto: string): string {
 export function formatearPrecio(tarifaMinimaCop: number | null): string {
   if (tarifaMinimaCop === null) return 'Precio no disponible';
   if (tarifaMinimaCop === 0) return 'Gratis ($0 COP)';
-  const [entero, decimales] = String(tarifaMinimaCop).split('.');
-  return `$${agruparMiles(entero)}${decimales ? `,${decimales}` : ''} COP`;
+  const formato = Number.isInteger(tarifaMinimaCop)
+    ? formatoPesosEnteros
+    : formatoPesosConCentavos;
+    // Elige el formato si el precio es entero o con centavos.
+  return `$${formato.format(tarifaMinimaCop)} COP`;
 }
 
 const formatoFecha = new Intl.DateTimeFormat('es-CO', {
