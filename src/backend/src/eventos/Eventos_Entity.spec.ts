@@ -238,6 +238,7 @@ describe('Evento', () => {
       ['LOCAL', 'LOCAL-12'],
       ['EXTERNO', 'DATOSGOV-a1b2'],
       ['EXTERNO', 'APICOL-45'],
+      ['EXTERNO', 'SERPAPI-abc123'],
     ] as const)('acepta un %s con id "%s"', (origen, id) => {
       const props =
         origen === 'LOCAL' ? propsLocal({ id }) : propsExterno({ id });
