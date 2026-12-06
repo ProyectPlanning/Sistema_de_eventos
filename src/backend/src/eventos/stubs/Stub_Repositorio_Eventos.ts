@@ -1,45 +1,18 @@
 import type { IRepositorioDeEventos } from '../Eventos_Repository';
-import type { IProveedorEventosExternos } from '../Proveedor_Eventos_Externos';
-import { Evento,Tarifa } from '../Eventos_Entity';
+import { Evento, Tarifa } from '../Eventos_Entity';
 import { HorarioRango } from '../Horario_Rango';
-import {
-  ErrorRepositorio,
-  ErrorProveedorExterno,
-} from '../Eventos_Errores';
+import { ErrorRepositorio } from '../Eventos_Errores';
+import { ZonaGeograficaDTO } from '../Eventos_Dto';
 
-
-export const b = (s: string) => new Date(`${s}:00-05:00`);
+export type ModoStub = 'ok' | 'falla';
 
 export const hoy = '2026-12-01';
-// 1. Stub del Reloj 
+export const b = (s: string): Date => new Date(`${s}:00-05:00`);
+export const relojFijo =
+  (hora = '12:00') =>
+  (): Date =>
+    b(`${hoy}T${hora}`);
 
-export const relojFijo = (hora = '12:00') => () => b(`${hoy}T${hora}`);
-
-// 2. Stub del Repositorio Local
-export function crearStubRepositorio(
-  respuesta: Evento[] | Error = [],
-): jest.Mocked<IRepositorioDeEventos> {
-  return {
-    buscarPorCriterios: jest.fn().mockImplementation(async () => {
-      if (respuesta instanceof Error || respuesta instanceof ErrorRepositorio) throw respuesta;
-      return respuesta;
-    }),
-  };
-}
-
-// 3. Stub del Proveedor Externo
-export function crearStubProveedor(
-  respuesta: Evento[] | Error = [],
-): jest.Mocked<IProveedorEventosExternos> {
-  return {
-    obtenerEventosExternos: jest.fn().mockImplementation(async () => {
-      if (respuesta instanceof Error || respuesta instanceof ErrorProveedorExterno) throw respuesta;
-      return respuesta;
-    }),
-  };
-}
-
-// Datos de prueba locales E1–E5 usando la entidad real
 export const crearDatosLocales = () => {
   const base = {
     origen: 'LOCAL' as const,
@@ -109,3 +82,25 @@ export const crearDatosLocales = () => {
 
   return { E1, E2, E3, E4, E5 };
 };
+
+export class StubRepositorioEventos implements IRepositorioDeEventos {
+  private readonly eventos: Evento[];
+
+  constructor(
+    private readonly modo: ModoStub = 'ok',
+    eventosPersonalizados?: Evento[],
+  ) {
+    // Por defecto carga E1–E5, pero permite pasar una lista distinta en tests específicos
+    this.eventos = eventosPersonalizados ?? Object.values(crearDatosLocales());
+  }
+
+  async buscarPorCriterios(
+    zona?: ZonaGeograficaDTO,
+    presupuestoMax?: number,
+  ): Promise<Evento[]> {
+    if (this.modo === 'falla') {
+      throw new ErrorRepositorio('Fallo simulado en el repositorio de eventos');
+    }
+    return this.eventos;
+  }
+}
