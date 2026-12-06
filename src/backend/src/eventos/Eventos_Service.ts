@@ -23,13 +23,15 @@ export class ConsultadorEventos {
   ) {}
   private validarCoherenciaFiltro(filtro: FiltroEventosDTO): void {
     // validación de presupuesto y del rango horario
+    let errores = [];
     if (
       filtro.presupuestoMaximo !== undefined &&
       (Number.isNaN(filtro.presupuestoMaximo) || filtro.presupuestoMaximo < 0)
     ) {
-      throw new ErrorValidacion([
-        { campo: 'presupuestoMaximo', motivo: 'no puede ser negativo' },
-      ]);
+      errores.push({
+        campo: 'presupuestoMaximo',
+        motivo: 'no puede ser negativo',
+      });
     }
 
     const inicio = filtro.rangoHorario?.inicio;
@@ -38,19 +40,49 @@ export class ConsultadorEventos {
       (inicio !== undefined && fin == undefined) ||
       (inicio == undefined && fin !== undefined)
     ) {
-      throw new ErrorValidacion([
-        { campo: 'rangoHorario', motivo: 'rango incompleto' },
-      ]);
+      errores.push({ campo: 'rangoHorario', motivo: 'rango incompleto' });
     }
     if (inicio !== undefined && fin !== undefined) {
       if (inicio.getTime() >= fin.getTime()) {
-        throw new ErrorValidacion([
-          {
-            campo: 'rangoHorario',
-            motivo: 'el fin debe ser posterior al inicio',
-          },
-        ]);
+        errores.push({
+          campo: 'rangoHorario',
+          motivo: 'el fin debe ser posterior al inicio',
+        });
       }
+    }
+    if (errores.length > 0) {
+      throw new ErrorValidacion(errores);
+    }
+  }
+  private validarEvento(evento: Evento, filtro: FiltroEventosDTO): boolean {
+    // BR-01: el evento debe tener al menos un cupo disponible y estar vigente
+    if (evento.tieneCupoDisponible() && evento.estaVigente(this.reloj())) {
+      if (
+        !filtro.rangoHorario ||
+        (filtro.rangoHorario.inicio &&
+          filtro.rangoHorario.fin &&
+          evento.props.horario.coincideConRango(
+            filtro.rangoHorario.inicio,
+            filtro.rangoHorario.fin,
+          ))
+      ) {
+        //BR-02: al menos una de sus tarifas vigentes es menor o igual al presupuesto máximo
+        if (filtro.presupuestoMaximo !== undefined) {
+          const tarifa = evento.tarifaMinimaVigente();
+          if (tarifa !== null && tarifa <= filtro.presupuestoMaximo) {
+            return true;
+          }
+        } else {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+  private mezclarAleatorio(lista: EventoDTO[]): void {
+    for (let i = lista.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1)); // posición al azar entre 0 e i
+      [lista[i], lista[j]] = [lista[j], lista[i]]; // intercambia
     }
   }
 
@@ -70,10 +102,36 @@ export class ConsultadorEventos {
       urlOficial: evento.props.urlOficial,
     };
   }
+  private ordenarEventos(lista: EventoDTO[]): void {
+    lista.sort((a, b) => {
+      // 1. Mandar los null (o undefined) siempre al final
+      if (a.tarifaMinimaCop == null && b.tarifaMinimaCop == null) {
+        return this.desempatarPorPrimeraLetra(a.titulo, b.titulo);
+      }
+      if (a.tarifaMinimaCop == null) return 1; // 'a' va después de 'b'
+      if (b.tarifaMinimaCop == null) return -1; // 'a' va antes que 'b'
+
+      // 2. Ordenar por tarifaMinimaCop ascendente
+      if (a.tarifaMinimaCop !== b.tarifaMinimaCop) {
+        return a.tarifaMinimaCop - b.tarifaMinimaCop;
+      }
+
+      // 3. Desempate único por la primera letra del título
+      return this.desempatarPorPrimeraLetra(a.titulo, b.titulo);
+    });
+  }
+
+  private desempatarPorPrimeraLetra(tituloA: string, tituloB: string): number {
+    const primeraA = (tituloA.trim()[0] ?? '').toLowerCase();
+    const primeraB = (tituloB.trim()[0] ?? '').toLowerCase();
+
+    if (primeraA === primeraB) return 0; // Si empiezan por la misma letra, mantiene el orden original
+    return primeraA < primeraB ? -1 : 1;
+  }
   async consultarEventos(
     filtro: FiltroEventosDTO,
   ): Promise<ResultadoConsultaDTO> {
-    // EXCEPCIÓN A: propaga InvalidFieldError si hay precios negativos o fechas incoherentes
+    // EXCEPCIÓN A: propaga error si hay precios negativos o fechas incoherentes
     this.validarCoherenciaFiltro(filtro);
 
     let localesDisponibles = true;
@@ -115,21 +173,18 @@ export class ConsultadorEventos {
     const eventosCandidatos = eventosLocales.concat(eventosExternos);
 
     const listaFinal: EventoDTO[] = [];
+
     for (const evento of eventosCandidatos) {
-      if (evento.tieneCupoDisponible() && evento.estaVigente(this.reloj())) {
-        // BR-01: el evento debe tener al menos un cupo disponible y estar vigente
-        if (
-          !filtro.rangoHorario ||
-          (filtro.rangoHorario.inicio &&
-            filtro.rangoHorario.fin &&
-            evento.props.horario.coincideConRango(
-              filtro.rangoHorario.inicio,
-              filtro.rangoHorario.fin,
-            ))
-        ) {
-          listaFinal.push(this.mapearADTO(evento));
-        }
+      //aplicar BR-01 Y BR-02
+      if (this.validarEvento(evento, filtro)) {
+        listaFinal.push(this.mapearADTO(evento));
       }
+    }
+    //aplicar BR-03:Si no se ingresa ningún filtro, se muestran eventos de forma aleatoria.
+    if (Object.values(filtro).every((valor) => valor === undefined)) {
+      this.mezclarAleatorio(listaFinal);
+    } else {
+      this.ordenarEventos(listaFinal);
     }
 
     return {
