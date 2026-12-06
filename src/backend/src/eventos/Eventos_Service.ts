@@ -106,7 +106,7 @@ export class ConsultadorEventos {
     lista.sort((a, b) => {
       // 1. Mandar los null (o undefined) siempre al final
       if (a.tarifaMinimaCop == null && b.tarifaMinimaCop == null) {
-        return this.desempatarPorPrimeraLetra(a.titulo, b.titulo);
+        return a.titulo.localeCompare(b.titulo, 'es');;
       }
       if (a.tarifaMinimaCop == null) return 1; // 'a' va después de 'b'
       if (b.tarifaMinimaCop == null) return -1; // 'a' va antes que 'b'
@@ -117,17 +117,11 @@ export class ConsultadorEventos {
       }
 
       // 3. Desempate único por la primera letra del título
-      return this.desempatarPorPrimeraLetra(a.titulo, b.titulo);
+      return a.titulo.localeCompare(b.titulo, 'es');
     });
   }
 
-  private desempatarPorPrimeraLetra(tituloA: string, tituloB: string): number {
-    const primeraA = (tituloA.trim()[0] ?? '').toLowerCase();
-    const primeraB = (tituloB.trim()[0] ?? '').toLowerCase();
-
-    if (primeraA === primeraB) return 0; // Si empiezan por la misma letra, mantiene el orden original
-    return primeraA < primeraB ? -1 : 1;
-  }
+  
   async consultarEventos(
     filtro: FiltroEventosDTO,
   ): Promise<ResultadoConsultaDTO> {

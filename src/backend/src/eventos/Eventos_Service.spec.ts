@@ -117,30 +117,30 @@ describe('ConsultadorEventos - consultarEventos', () => {
     expect(resultado.eventos.map((e) => e.id)).toEqual(['LOCAL-3', 'LOCAL-4']);
   });
 
- it('Orden por tarifa ascendente con nulos al final y empate por primera letra del título', async () => {
+  it('Orden por tarifa ascendente con nulos al final y empate por título completo (incluyendo tildes)', async () => {
     // Arrange
     const { E1, E3 } = crearDatosLocales(); // E3: $0 ("Feria Libro"), E1: $20.000 ("Concierto Parque")
-    const externoEmpate = crearEventoExterno({
+    const externoEmpateMismaLetra = crearEventoExterno({
       id: 'APICOL-EMPATE',
-      titulo: 'Acústico Nocturno', // Empata en $20.000 con E1; "A" va antes que "C"
+      titulo: 'Cine Club', // Empata en $20.000 con E1 ("Concierto Parque"); "Cine..." va antes que "Concierto..."
       tarifas: [new Tarifa('General', 20000, true)],
     });
-    const externoSinTarifaA = crearEventoExterno({
-      id: 'APICOL-NULO-A',
-      titulo: 'Actividad Por Confirmar', // tarifaMinimaCop === null -> va antes que Z
+    const externoSinTarifaTilde = crearEventoExterno({
+      id: 'APICOL-NULO-TILDE',
+      titulo: 'Árbol de Navidad', // tarifaMinimaCop === null -> con localeCompare('es') va antes que "Banda"
       tarifas: [],
     });
-    const externoSinTarifaZ = crearEventoExterno({
-      id: 'APICOL-NULO-Z',
-      titulo: 'Zumba al Parque', // tarifaMinimaCop === null -> va al final
+    const externoSinTarifaB = crearEventoExterno({
+      id: 'APICOL-NULO-B',
+      titulo: 'Banda Sinfónica', // tarifaMinimaCop === null -> va después de "Árbol..."
       tarifas: [],
     });
 
     const repoStub = new StubRepositorioEventos('ok', [E1, E3]);
     const proveedorStub = new StubProveedorExterno('ok', [
-      externoSinTarifaZ,
-      externoEmpate,
-      externoSinTarifaA,
+      externoSinTarifaB,
+      externoEmpateMismaLetra,
+      externoSinTarifaTilde,
     ]);
     const sut = new ConsultadorEventos(
       repoStub,
@@ -148,7 +148,7 @@ describe('ConsultadorEventos - consultarEventos', () => {
       relojFijo('12:00'),
     );
 
-    // Act: se filtra por rangoHorario para activar ordenamiento sin descartar tarifas null
+    // Act
     const resultado = await sut.consultarEventos({
       rangoHorario: {
         inicio: b(`${hoy}T13:00`),
@@ -158,14 +158,13 @@ describe('ConsultadorEventos - consultarEventos', () => {
 
     // Assert
     expect(resultado.eventos.map((e) => e.id)).toEqual([
-      'LOCAL-3',       // $0
-      'APICOL-EMPATE', // $20.000 - "Acústico Nocturno"
-      'LOCAL-1',       // $20.000 - "Concierto Parque"
-      'APICOL-NULO-A', // null - "Actividad Por Confirmar"
-      'APICOL-NULO-Z', // null - "Zumba al Parque"
+      'LOCAL-3',           // $0
+      'APICOL-EMPATE',     // $20.000 - "Cine Club"
+      'LOCAL-1',           // $20.000 - "Concierto Parque"
+      'APICOL-NULO-TILDE', // null - "Árbol de Navidad"
+      'APICOL-NULO-B',     // null - "Banda Sinfónica"
     ]);
   });
-
   it('Sin filtros ({}): devuelve todos los eventos vigentes con cupo sin exigir un orden fijo (BR-03)', async () => {
     // Arrange: a las 08:00 todos los horarios son futuros, pero E2 tiene 0 cupos
     const repoStub = new StubRepositorioEventos('ok'); // Carga E1–E5
