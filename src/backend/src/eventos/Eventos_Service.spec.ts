@@ -158,11 +158,11 @@ describe('ConsultadorEventos - consultarEventos', () => {
 
     // Assert
     expect(resultado.eventos.map((e) => e.id)).toEqual([
-      'LOCAL-3',           // $0
-      'APICOL-EMPATE',     // $20.000 - "Cine Club"
-      'LOCAL-1',           // $20.000 - "Concierto Parque"
+      'LOCAL-3', // $0
+      'APICOL-EMPATE', // $20.000 - "Cine Club"
+      'LOCAL-1', // $20.000 - "Concierto Parque"
       'APICOL-NULO-TILDE', // null - "Árbol de Navidad"
-      'APICOL-NULO-B',     // null - "Banda Sinfónica"
+      'APICOL-NULO-B', // null - "Banda Sinfónica"
     ]);
   });
   it('Sin filtros ({}): devuelve todos los eventos vigentes con cupo sin exigir un orden fijo (BR-03)', async () => {

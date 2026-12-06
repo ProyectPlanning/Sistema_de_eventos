@@ -106,7 +106,7 @@ export class ConsultadorEventos {
     lista.sort((a, b) => {
       // 1. Mandar los null (o undefined) siempre al final
       if (a.tarifaMinimaCop == null && b.tarifaMinimaCop == null) {
-        return a.titulo.localeCompare(b.titulo, 'es');;
+        return a.titulo.localeCompare(b.titulo, 'es');
       }
       if (a.tarifaMinimaCop == null) return 1; // 'a' va después de 'b'
       if (b.tarifaMinimaCop == null) return -1; // 'a' va antes que 'b'
@@ -121,7 +121,6 @@ export class ConsultadorEventos {
     });
   }
 
-  
   async consultarEventos(
     filtro: FiltroEventosDTO,
   ): Promise<ResultadoConsultaDTO> {
