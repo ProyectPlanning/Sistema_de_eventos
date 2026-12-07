@@ -16,15 +16,24 @@ export function agruparMiles(entero: string): string {
   return entero.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
 
-/** Texto del campo de presupuesto que escribe el usuario: solo números con puntos cada 3 dígitos. */
+/** Texto del campo de presupuesto que escribe el usuario: solo números con puntos cada 3 dígitos y "-" al inicio si es negativo.*/
 export function formatearPresupuestoEscrito(texto: string): string {
+  const signo = empiezaConSigno(texto) ? '-' : '';
+  // Se deja escribir el "-" a propósito, es la forma de llegar a la excpción a (presupuesto negativo) desde la pantalla.
   const digitos = texto.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 12);
-  return agruparMiles(digitos);
+  return signo + agruparMiles(digitos);
 }
 
-/** Valor que se envía al backend: solo dígitos (D-11). */
+/** Valor que se envía al backend: solo dígitos, con "-" al inicio si es negativo, si no hay dígitos no se envía nada (D-11). */
 export function presupuestoSinSeparadores(texto: string): string {
-  return texto.replace(/\D/g, '');
+  const digitos = texto.replace(/\D/g, '');
+  if (digitos === '') return '';
+  return empiezaConSigno(texto) ? `-${digitos}` : digitos;
+}
+
+/** Mira si el texto empieza con "-", un guión en medio se ignora. */
+function empiezaConSigno(texto: string): boolean {
+  return texto.trimStart().startsWith('-');
 }
 
 const formatoPesosEnteros = new Intl.NumberFormat('es-CO', {

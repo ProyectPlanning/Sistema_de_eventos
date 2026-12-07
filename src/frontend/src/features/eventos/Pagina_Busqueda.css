@@ -1,7 +1,18 @@
 /* Estilos de la pantalla de búsqueda, colores de index.css. */
 .busqueda {
+  /* Colores de los estados nuevos, en modo oscuro se aclaran para mantener el contraste de 4.5:1. */
+  --error: #b00020;
+  --aviso-fondo: rgba(245, 166, 35, 0.16);
+  --aviso-borde: #b86e00;
   text-align: left;
   padding: 24px;
+}
+
+@media (prefers-color-scheme: dark) {
+  .busqueda {
+    --error: #ff9aa8;
+    --aviso-borde: #f5a623;
+  }
 }
 
 .busqueda h1 {
@@ -52,7 +63,77 @@
 }
 
 .mensaje-error {
-  color: crimson;
+  color: var(--error);
+}
+
+.mensaje-error p,
+.mensaje-error ul {
+  margin: 0;
+}
+
+.mensaje-error ul {
+  padding-left: 20px;
+}
+
+.error-campo {
+  font-size: 13px;
+  color: var(--error);
+}
+
+/* Borde y sombra de 1px (no un borde más grueso) para que el campo no cambie de tamaño al marcarse. */
+.busqueda-formulario input[aria-invalid='true'] {
+  border-color: var(--error);
+  box-shadow: 0 0 0 1px var(--error);
+}
+
+.mensaje-cargando {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-h);
+}
+
+/* Círculo que gira mientras se busca, es decorativo (aria-hidden), el texto ya dice 
+  "Buscando eventos...". Si el sistema pide menos animaciones se queda quieto. */
+.indicador-carga {
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--border);
+  border-top-color: var(--text-h);
+  border-radius: 50%;
+  animation: girar 0.8s linear infinite;
+}
+
+@keyframes girar {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .indicador-carga {
+    animation: none;
+  }
+}
+
+/* Aviso de fuente caída (excepción B): fondo ámbar suave y borde a la izquierda, el mensaje siempre va escrito, no solo en color. */
+.aviso-fuente {
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  color: var(--text-h);
+  background: var(--aviso-fondo);
+  border-left: 4px solid var(--aviso-borde);
+  border-radius: 6px;
+}
+
+.sin-coincidencias {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sin-coincidencias p:first-child {
+  color: var(--text-h);
 }
 
 .lista-eventos {
