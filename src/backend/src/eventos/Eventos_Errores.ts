@@ -24,7 +24,7 @@ export type CausaFalloExterno =
 export class ErrorProveedorExterno extends Error {
   constructor(
     readonly fallos: {
-      proveedor: 'DATOSGOV' | 'APICOL';
+      proveedor: 'DATOSGOV' | 'APICOL' | 'SERPAPI';
       causa: CausaFalloExterno;
     }[],
   ) {
