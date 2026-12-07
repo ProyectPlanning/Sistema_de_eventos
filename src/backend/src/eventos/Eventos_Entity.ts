@@ -12,7 +12,7 @@ export class Tarifa {
 }
 
 export interface EventoProps {
-  id: string; // "LOCAL-12" | "DATOSGOV-a1b2" | "APICOL-45": el constructor valida el prefijo
+  id: string; // "LOCAL-12" | "DATOSGOV-a1b2" | "APICOL-45" | "SERPAPI-abc123": el constructor valida el prefijo
   origen: 'LOCAL' | 'EXTERNO';
   titulo: string;
   descripcion: string;
@@ -77,7 +77,7 @@ export class Evento {
 /** Prefijo del id según la fuente del evento (C4, C5 y C6). */
 const prefijosPorOrigen: Record<EventoProps['origen'], readonly string[]> = {
   LOCAL: ['LOCAL-'],
-  EXTERNO: ['DATOSGOV-', 'APICOL-'],
+  EXTERNO: ['DATOSGOV-', 'APICOL-', 'SERPAPI-'],
 };
 
 /**
