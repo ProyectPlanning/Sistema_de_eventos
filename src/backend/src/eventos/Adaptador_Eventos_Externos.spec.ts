@@ -1,3 +1,10 @@
+jest.mock('@nestjs/common', () => ({
+  Logger: jest.fn().mockImplementation(() => ({
+    warn: jest.fn(),
+    error: jest.fn(),
+    log: jest.fn(),
+  })),
+}));
 import type { FiltroEventosDTO } from './Eventos_Dto';
 import { ErrorProveedorExterno } from './Eventos_Errores';
 import {
