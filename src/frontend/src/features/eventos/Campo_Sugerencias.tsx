@@ -9,6 +9,8 @@ interface Props {
   alCambiar: (valor: string) => void;
   placeholder: string;
   sugerencias: string[];
+  error?: string;
+  // Mensaje del 400 para este campo, si no hay, la casilla se ve normal.
 }
 
 /** Casilla con lista de sugerencias que ignora mayúsculas y tildes. */
@@ -18,6 +20,7 @@ export default function CampoSugerencias({
   alCambiar,
   placeholder,
   sugerencias,
+  error,
 }: Props) {
   const id = useId();
   const [abierto, setAbierto] = useState(false);
@@ -58,6 +61,11 @@ export default function CampoSugerencias({
   return (
     <div className="campo">
       <label htmlFor={`${id}-campo`}>{etiqueta}</label>
+      {error && (
+        <span id={`${id}-error`} className="error-campo">
+          {error}
+        </span>
+      )}
       <div className="sugerencias">
         <input
           id={`${id}-campo`}
@@ -78,6 +86,8 @@ export default function CampoSugerencias({
           aria-expanded={visible}
           aria-controls={`${id}-lista`}
           aria-autocomplete="list"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
           aria-activedescendant={
             visible && indiceActivo >= 0 ? `${id}-${indiceActivo}` : undefined
           }
