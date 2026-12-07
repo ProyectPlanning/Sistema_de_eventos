@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
 import { DatabaseService } from '../core/Database_Service';
-import type { ZonaGeograficaDTO } from './Eventos_Dto';
+import type { DiaSemana, ZonaGeograficaDTO } from './Eventos_Dto';
 import { ErrorRepositorio } from './Eventos_Errores';
 import { HorarioRango } from './Horario_Rango';
+import { HorarioRecurrente } from './Horario_Recurrente';
 import { RepositorioDeEventosPostgres } from './Repositorio_Eventos_Postgres';
 
 /**
@@ -37,6 +38,19 @@ const describirConBd =
 const ids = (desde: number, hasta: number) =>
   Array.from({ length: hasta - desde + 1 }, (_, i) => `LOCAL-${desde + i}`);
 
+/** Bogotá sin presupuesto: E1–E4 y los horarios especiales de T-18 (23–28). */
+const bogotaSinPresupuesto = [...ids(1, 4), ...ids(23, 28)];
+
+const diasSemana: DiaSemana[] = [
+  'DOMINGO',
+  'LUNES',
+  'MARTES',
+  'MIERCOLES',
+  'JUEVES',
+  'VIERNES',
+  'SABADO',
+];
+
 describirConBd('RepositorioDeEventosPostgres contra la BD (C5)', () => {
   let db: DatabaseService;
   let repositorio: RepositorioDeEventosPostgres;
@@ -66,18 +80,23 @@ describirConBd('RepositorioDeEventosPostgres contra la BD (C5)', () => {
       ids(1, 4),
     ],
     ['(Medellín, 10000) → []', { ciudad: 'Medellín' }, 10000, []],
-    ['(bogota) = (Bogotá)', { ciudad: 'bogota' }, undefined, ids(1, 4)],
+    [
+      '(bogota) = (Bogotá)',
+      { ciudad: 'bogota' },
+      undefined,
+      bogotaSinPresupuesto,
+    ],
     [
       '("  BOGOTÁ  ") = (Bogotá)',
       { ciudad: '  BOGOTÁ  ' },
       undefined,
-      ids(1, 4),
+      bogotaSinPresupuesto,
     ],
     [
       'zona completa como la envía el frontend',
       { pais: 'Colombia', departamento: 'Bogotá D.C.', ciudad: 'Bogotá' },
       undefined,
-      ids(1, 4),
+      bogotaSinPresupuesto,
     ],
     ['(Cali) → 15 eventos', { ciudad: 'Cali' }, undefined, ids(6, 20)],
     [
@@ -110,7 +129,7 @@ describirConBd('RepositorioDeEventosPostgres contra la BD (C5)', () => {
       'sin parámetros → todos los VIGENTE (no el 22, NO_VIGENTE)',
       undefined,
       undefined,
-      ids(1, 21),
+      [...ids(1, 21), ...ids(23, 28)],
     ],
   ])('%s', async (_caso, zona, presupuesto, esperados) => {
     const eventos = await repositorio.buscarPorCriterios(zona, presupuesto);
@@ -127,6 +146,102 @@ describirConBd('RepositorioDeEventosPostgres contra la BD (C5)', () => {
     expect(e1.props.horario).toBeInstanceOf(HorarioRango);
     expect(e1.props.capacidadMaxima).toBe(100);
     expect(e1.props.cuposDisponibles).toBe(30);
+  });
+
+  describe('horarios especiales de T-18 (eventos 23–28)', () => {
+    let hoy: string; // día en que se cargó la semilla, 'YYYY-MM-DD' en Bogotá
+
+    /** Instante de "hoy + dias" a la hora dada, en Bogotá (igual que pg_temp.en_bogota). */
+    const enBogota = (dias: number, hora: string): Date => {
+      const instante = new Date(`${hoy}T${hora}:00-05:00`);
+      instante.setUTCDate(instante.getUTCDate() + dias);
+      return instante;
+    };
+    const fecha = (dias: number) =>
+      enBogota(dias, '12:00').toISOString().slice(0, 10);
+    const dia = (dias: number) =>
+      diasSemana[enBogota(dias, '12:00').getUTCDay()];
+
+    beforeAll(async () => {
+      // Se toma la fecha de la semilla (no la de hoy) para que la prueba no
+      // dependa del día en que se corre: E1 empieza "hoy" a las 19:00.
+      const { rows } = await db.query(
+        `SELECT (fecha_inicio AT TIME ZONE 'America/Bogota')::date::text AS hoy
+           FROM horario_evento WHERE id_evento = 1`,
+      );
+      hoy = (rows[0] as { hoy: string }).hoy;
+    });
+
+    const buscarEnBogota = async (id: string) => {
+      const eventos = await repositorio.buscarPorCriterios({
+        ciudad: 'Bogotá',
+      });
+      const evento = eventos.find((e) => e.props.id === id);
+      if (!evento) throw new Error(`No llegó ${id}`);
+      return evento;
+    };
+
+    it('los RECURRENTE llegan completos: días, horas HH:mm y fecha límite', async () => {
+      const yoga = await buscarEnBogota('LOCAL-27');
+      const jazz = await buscarEnBogota('LOCAL-28');
+
+      expect(yoga.props.horario).toBeInstanceOf(HorarioRecurrente);
+      expect(yoga.props.horario.aDTO()).toEqual({
+        tipo: 'RECURRENTE',
+        diasSemana: [dia(1)],
+        horaInicio: '19:00',
+        horaFin: '21:00',
+        fechaLimite: fecha(30),
+      });
+      expect(jazz.props.horario.aDTO()).toMatchObject({
+        diasSemana: [dia(0)],
+        horaInicio: '23:00',
+        horaFin: '02:00', // termina al día siguiente (C3)
+      });
+    });
+
+    it.each<[string, string, [number, string, number, string]]>([
+      ['LOCAL-23', 'nocturno 22:00 → 04:00', [0, '20:00', 1, '02:00']],
+      ['LOCAL-24', 'termina a las 18:00', [0, '15:00', 0, '17:00']],
+      ['LOCAL-25', 'varios días', [1, '12:00', 1, '14:00']],
+      ['LOCAL-26', 'recurrente hoy 14:00–16:00', [0, '15:00', 0, '17:00']],
+      ['LOCAL-27', 'recurrente mañana', [1, '18:00', 1, '22:00']],
+      ['LOCAL-28', 'recurrente 23:00–02:00', [1, '00:30', 1, '01:30']],
+    ])(
+      '%s (%s) no se solapa con hoy 18:00–22:00 pero sí con su rango propio',
+      async (id, _caso, [diaInicio, horaInicio, diaFin, horaFin]) => {
+        const { horario } = (await buscarEnBogota(id)).props;
+
+        expect(
+          horario.coincideConRango(enBogota(0, '18:00'), enBogota(0, '22:00')),
+        ).toBe(false);
+        expect(
+          horario.coincideConRango(
+            enBogota(diaInicio, horaInicio),
+            enBogota(diaFin, horaFin),
+          ),
+        ).toBe(true);
+      },
+    );
+
+    it('AC.1.1 con la semilla (Bogotá, 50000, hoy 18:00–22:00) → solo E1 y E3', async () => {
+      // Mismas reglas que aplica el servicio, salvo la vigencia (depende de la hora).
+      const eventos = await repositorio.buscarPorCriterios(
+        { ciudad: 'Bogotá' },
+        50000,
+      );
+      const resultado = eventos.filter(
+        (e) =>
+          e.tieneCupoDisponible() &&
+          (e.tarifaMinimaVigente() ?? Infinity) <= 50000 &&
+          e.props.horario.coincideConRango(
+            enBogota(0, '18:00'),
+            enBogota(0, '22:00'),
+          ),
+      );
+
+      expect(resultado.map((e) => e.props.id)).toEqual(['LOCAL-1', 'LOCAL-3']);
+    });
   });
 
   it('una consulta de más de 2 s se cancela (statement_timeout)', async () => {

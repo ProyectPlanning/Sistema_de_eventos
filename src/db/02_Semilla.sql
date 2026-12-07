@@ -1,5 +1,5 @@
 -- =============================================================
--- Semilla de datos de prueba — REQ-01 (T-09)
+-- Semilla de datos de prueba — REQ-01 (T-09; horarios especiales en T-18)
 -- E1–E5: Docs/Design/Diseño_De_Datos_E _Interacción_02.md (ejemplos de la sección 3)
 --
 -- Las fechas son RELATIVAS a "hoy" en America/Bogota (el contenedor corre en UTC).
@@ -21,6 +21,23 @@ LANGUAGE sql
 AS $$
   SELECT (((now() AT TIME ZONE 'America/Bogota')::date + dias) + hora)
          AT TIME ZONE 'America/Bogota'
+$$;
+
+-- Fecha de "hoy + dias" en Bogotá (para fecha_limite de los recurrentes).
+CREATE OR REPLACE FUNCTION pg_temp.fecha_bogota(dias INTEGER)
+RETURNS DATE
+LANGUAGE sql
+AS $$
+  SELECT (now() AT TIME ZONE 'America/Bogota')::date + dias
+$$;
+
+-- Día de la semana de "hoy + dias" en Bogotá, con los nombres de DiaSemana (C3).
+CREATE OR REPLACE FUNCTION pg_temp.dia_bogota(dias INTEGER)
+RETURNS TEXT
+LANGUAGE sql
+AS $$
+  SELECT (ARRAY['LUNES', 'MARTES', 'MIERCOLES', 'JUEVES', 'VIERNES', 'SABADO',
+                'DOMINGO'])[extract(isodow FROM pg_temp.fecha_bogota(dias))::int]
 $$;
 
 -- Organizador dueño de todos los eventos de prueba (id_usuario = 1).
@@ -162,5 +179,50 @@ INSERT INTO horario_evento (id_evento, tipo, fecha_inicio, fecha_fin)
 VALUES
   (21, 'RANGO', pg_temp.en_bogota(-1, '18:00'), pg_temp.en_bogota(-1, '20:00')),
   (22, 'RANGO', pg_temp.en_bogota(1,  '19:00'), pg_temp.en_bogota(1,  '22:00'));
+
+-- ---------------------------------------------------------------
+-- Horarios especiales (id_evento 23–28), en Bogotá (T-18):
+-- nocturno, borde, varios días y recurrentes. Cuestan 45000 y tienen
+-- cupo, pero NINGUNO se solapa con "hoy 18:00–22:00": en AC.1.1
+-- (Bogotá, 50000, hoy 18:00–22:00) solo el filtro de horario los
+-- excluye y el resultado sigue siendo E1 y E3. Al costar más de 40000
+-- no cambian los ejemplos de C5 con presupuesto 30000 y 40000.
+-- ---------------------------------------------------------------
+INSERT INTO evento (id_organizador, titulo, descripcion, pais, departamento,
+                    ciudad, direccion, capacidad_maxima, cupos_disponibles, estado)
+VALUES
+  (1, 'Fiesta Electrónica', 'Música electrónica hasta la madrugada.',
+   'Colombia', 'Bogotá D.C.', 'Bogotá', 'Zona T', 300, 150, 'VIGENTE'),                 -- 23 nocturno
+  (1, 'Charla de Ciencia', 'Divulgación científica para todo público.',
+   'Colombia', 'Bogotá D.C.', 'Bogotá', 'Maloka', 80, 30, 'VIGENTE'),                   -- 24 termina a las 18:00
+  (1, 'Festival de Cine', 'Dos días de proyecciones al aire libre.',
+   'Colombia', 'Bogotá D.C.', 'Bogotá', 'Parque de los Novios', 500, 260, 'VIGENTE'),   -- 25 varios días
+  (1, 'Club de Lectura', 'Encuentro semanal de lectores.',
+   'Colombia', 'Bogotá D.C.', 'Bogotá', 'Biblioteca Luis Ángel Arango', 25, 10, 'VIGENTE'), -- 26 recurrente, tarde
+  (1, 'Clase de Yoga', 'Clase semanal para principiantes.',
+   'Colombia', 'Bogotá D.C.', 'Bogotá', 'Parque El Virrey', 30, 12, 'VIGENTE'),         -- 27 recurrente, otro día
+  (1, 'Jazz de Medianoche', 'Sesión semanal de jazz improvisado.',
+   'Colombia', 'Bogotá D.C.', 'Bogotá', 'Chapinero', 60, 20, 'VIGENTE');                -- 28 recurrente nocturno
+
+INSERT INTO tarifa (id_evento, nombre, precio_cop, vigente)
+VALUES
+  (23, 'General', 45000, TRUE),
+  (24, 'General', 45000, TRUE),
+  (25, 'General', 45000, TRUE),
+  (26, 'General', 45000, TRUE),
+  (27, 'General', 45000, TRUE),
+  (28, 'General', 45000, TRUE);
+
+INSERT INTO horario_evento (id_evento, tipo, fecha_inicio, fecha_fin)
+VALUES
+  (23, 'RANGO', pg_temp.en_bogota(0, '22:00'), pg_temp.en_bogota(1, '04:00')), -- empieza justo a las 22:00
+  (24, 'RANGO', pg_temp.en_bogota(0, '16:00'), pg_temp.en_bogota(0, '18:00')), -- termina justo a las 18:00
+  (25, 'RANGO', pg_temp.en_bogota(1, '10:00'), pg_temp.en_bogota(2, '18:00')); -- de mañana a pasado mañana
+
+INSERT INTO horario_evento (id_evento, tipo, dias_semana, hora_inicio, hora_fin, fecha_limite)
+VALUES
+  (26, 'RECURRENTE', ARRAY[pg_temp.dia_bogota(0)], '14:00', '16:00', pg_temp.fecha_bogota(30)), -- hoy, en la tarde
+  (27, 'RECURRENTE', ARRAY[pg_temp.dia_bogota(1)], '19:00', '21:00', pg_temp.fecha_bogota(30)), -- solo el día de mañana
+  (28, 'RECURRENTE', ARRAY[pg_temp.dia_bogota(0)], '23:00', '02:00', pg_temp.fecha_bogota(30)); -- cruza la medianoche
 
 COMMIT;
