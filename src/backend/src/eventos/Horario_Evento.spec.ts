@@ -258,3 +258,26 @@ describe('HorarioRango - solapamiento (SCRUM-44)', () => {
     ).toBe(esperado);
   });
 });
+describe('Pruebas adicionales para horario recurrente (SCRUM-45)', () => {
+  it('estaVigente con horario invalido', () => {
+    const horario = new HorarioRecurrente(
+      ['LUNES', 'MARTES'],
+      '18:00',
+      '20:00',
+      '2026-12-31',
+    );
+
+    // @ts-expect-error - Probando parámetro inválido
+    expect(horario.estaVigente('x')).toBe(false);
+  });
+  it('ConcideConRango con un recurrente inválido', () => {
+    expect(
+      new HorarioRecurrente(
+        [],
+        '18:00',
+        '20:00',
+        '2026-12-31',
+      ).coincideConRango(b('2026-12-02T19:00'), b('2026-12-02T21:00')),
+    ).toBe(false);
+  });
+});
