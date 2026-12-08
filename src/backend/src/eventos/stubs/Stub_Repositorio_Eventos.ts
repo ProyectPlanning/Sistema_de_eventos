@@ -95,8 +95,8 @@ export class StubRepositorioEventos implements IRepositorioDeEventos {
   }
 
   async buscarPorCriterios(
-    zona?: ZonaGeograficaDTO,
-    presupuestoMax?: number,
+    _zona?: ZonaGeograficaDTO,
+    _presupuestoMax?: number,
   ): Promise<Evento[]> {
     if (this.modo === 'falla') {
       throw new ErrorRepositorio('Fallo simulado en el repositorio de eventos');

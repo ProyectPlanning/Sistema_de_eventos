@@ -51,7 +51,7 @@ export class StubProveedorExterno implements IProveedorEventosExternos {
     this.eventos = eventosPersonalizados ?? Object.values(crearDatosExternos());
   }
 
-  async obtenerEventosExternos(filtro: FiltroEventosDTO): Promise<Evento[]> {
+  async obtenerEventosExternos(_filtro: FiltroEventosDTO): Promise<Evento[]> {
     if (this.modo === 'falla') {
       throw new ErrorProveedorExterno([
         { proveedor: 'DATOSGOV', causa: 'RED' },
