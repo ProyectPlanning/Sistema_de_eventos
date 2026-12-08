@@ -21,8 +21,12 @@ const clavesEventoDTO = [
 
 describe('GET /api/eventos (contrato C1, e2e)', () => {
   let app: INestApplication<App>;
+  const usarStubsOriginal = process.env.USAR_STUBS;
 
   beforeAll(async () => {
+    // D-19: el contrato HTTP se prueba con StubConsultadorEventos como doble
+    // (escenarios fijos: Medellín, StubCaido…), sin BD ni SerpApi.
+    process.env.USAR_STUBS = 'true';
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     })
@@ -40,6 +44,8 @@ describe('GET /api/eventos (contrato C1, e2e)', () => {
 
   afterAll(async () => {
     await app.close();
+    if (usarStubsOriginal === undefined) delete process.env.USAR_STUBS;
+    else process.env.USAR_STUBS = usarStubsOriginal;
   });
 
   const get = (ruta: string) => request(app.getHttpServer()).get(ruta);

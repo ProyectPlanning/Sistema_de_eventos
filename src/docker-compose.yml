@@ -31,6 +31,10 @@ services:
       DB_NAME: ${DB_NAME}
       DB_SSL: ${DB_SSL:-false}
       USAR_STUBS: ${USAR_STUBS:-false}
+      # Eventos externos (T-11, ADR-0008). Sin clave, externosDisponibles = false (Exc. B).
+      SERPAPI_API_KEY: ${SERPAPI_API_KEY:-}
+      TASA_USD_COP: ${TASA_USD_COP:-}
+    restart: unless-stopped         # en la VM vuelve a arrancar si se reinicia
     depends_on:
       db:
         condition: service_healthy
@@ -40,6 +44,7 @@ services:
     build: ./frontend
     ports:
       - "${FRONTEND_PORT}:80"
+    restart: unless-stopped
     depends_on:
       - backend
 
