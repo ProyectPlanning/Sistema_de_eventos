@@ -20,7 +20,30 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
-      
+
+  # BD SOLO para pruebas (T-24, Entrega 2): mismo motor que "db", datos separados de desarrollo.
+  # tmpfs = los datos viven en memoria: cada arranque carga esquema y semilla limpios (de hoy)
+  # y al apagarla se borra todo. Uso: docker compose --profile pruebas up -d db-prueba
+  db-prueba:
+    image: postgis/postgis:16-3.4
+    profiles: ["pruebas"]
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_USER: prueba
+      POSTGRES_PASSWORD: prueba
+      POSTGRES_DB: eventos_prueba
+    tmpfs:
+      - /var/lib/postgresql/data
+    volumes:
+      - ./db/01_Esquema.sql:/docker-entrypoint-initdb.d/01_Esquema.sql:ro
+      - ./db/02_Semilla.sql:/docker-entrypoint-initdb.d/02_Semilla.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U prueba -d eventos_prueba"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   backend:
     build: ./backend
     environment:
