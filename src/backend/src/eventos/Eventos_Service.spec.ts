@@ -399,7 +399,11 @@ describe('T-15: filtro de horario (AC.1.1–1.3)', () => {
     });
 
     // Assert
-    expect(resultado).toEqual({ eventos: [], localesDisponibles: true, externosDisponibles: true });
+    expect(resultado).toEqual({
+      eventos: [],
+      localesDisponibles: true,
+      externosDisponibles: true,
+    });
   });
 
   it('AC.1.3: Bogotá, $0, hoy 18:00–22:00 → solo E3 (gratuito)', async () => {
@@ -422,13 +426,12 @@ describe('T-15: filtro de horario (AC.1.1–1.3)', () => {
     expect(resultado.eventos[0].tarifaMinimaCop).toBe(0);
   });
 });
-describe('T-15: casos de borde adicionales',()=>{
-  
-  it('E4 en borde: hoy 14:00–16:00, tarifa $15.000, cupos 10/50. ',async ()=>{
+describe('T-15: casos de borde adicionales', () => {
+  it('E4 en borde: hoy 14:00–16:00, tarifa $15.000, cupos 10/50. ', async () => {
     // Arrange
-    const {E4} = crearDatosLocales();
+    const { E4 } = crearDatosLocales();
     const bogota = [E4];
-    
+
     const sut = new ConsultadorEventos(
       new StubRepositorioEventos('ok', bogota),
       new StubProveedorExterno('ok', []),
@@ -442,31 +445,31 @@ describe('T-15: casos de borde adicionales',()=>{
     });
     // Assert
     expect(resultado.eventos.map((e) => e.id)).toHaveLength(0);
-
   });
-  it('Horario recurrente, solo el martes: [MARTES], 19:00, 21:00, 2026-12-31',async ()=>{
+  it('Horario recurrente, solo el martes: [MARTES], 19:00, 21:00, 2026-12-31', async () => {
     // Arrange
-    const eventoReccurrente=new Evento(
-      {
-        id: 'LOCAL-99',
-        origen: 'LOCAL',
-        titulo: 'Restaurante lonchera',
-        descripcion: 'mejores comidas todos los martes',
-        pais: 'Colombia',
-        departamento: 'Cundinamarca',
-        ciudad: 'Bogotá',
-        direccion: 'Av. Siempre Viva 123',
-        horario: new HorarioRecurrente(
-        ['MARTES'], '19:00', '21:00', '2026-12-31'
-        ),
-        tarifas: [new Tarifa('Platino', 20000, true)],
-        capacidadMaxima: 100,
-        cuposDisponibles: 50,
-        estado: 'VIGENTE',
-        urlOficial: 'https://externo.test',
-      }
-    );
-    
+    const eventoReccurrente = new Evento({
+      id: 'LOCAL-99',
+      origen: 'LOCAL',
+      titulo: 'Restaurante lonchera',
+      descripcion: 'mejores comidas todos los martes',
+      pais: 'Colombia',
+      departamento: 'Cundinamarca',
+      ciudad: 'Bogotá',
+      direccion: 'Av. Siempre Viva 123',
+      horario: new HorarioRecurrente(
+        ['MARTES'],
+        '19:00',
+        '21:00',
+        '2026-12-31',
+      ),
+      tarifas: [new Tarifa('Platino', 20000, true)],
+      capacidadMaxima: 100,
+      cuposDisponibles: 50,
+      estado: 'VIGENTE',
+      urlOficial: 'https://externo.test',
+    });
+
     const sut = new ConsultadorEventos(
       new StubRepositorioEventos('ok', [eventoReccurrente]),
       new StubProveedorExterno('ok', []),
@@ -478,34 +481,28 @@ describe('T-15: casos de borde adicionales',()=>{
       presupuestoMaximo: 50000,
       rangoHorario: { inicio: b(`${hoy}T18:00`), fin: b(`${hoy}T22:00`) },
     });
-     // Assert
+    // Assert
     expect(resultado.eventos.map((e) => e.id)).toEqual(['LOCAL-99']);
-
   });
-  it('Cruze de media noche: Rango 22:00 del 1 de dic → 02:00 del 2 de dic; evento HorarioRango de 23:30 a 01:00',async ()=>{
+  it('Cruze de media noche: Rango 22:00 del 1 de dic → 02:00 del 2 de dic; evento HorarioRango de 23:30 a 01:00', async () => {
     // Arrange
-    const eventoRango=new Evento(
-      {
-        id: 'LOCAL-100',
-        origen: 'LOCAL',
-        titulo: 'Restaurante maria',
-        descripcion: 'mejores platos',
-        pais: 'Colombia',
-        departamento: 'Cundinamarca',
-        ciudad: 'Bogotá',
-        direccion: 'Av. Siempre Viva 123',
-        horario: new HorarioRango(
-         b(`${hoy}T23:30`),
-         b(`2026-12-02T01:00`),
-        ),
-        tarifas: [new Tarifa('Platino', 20000, true)],
-        capacidadMaxima: 100,
-        cuposDisponibles: 50,
-        estado: 'VIGENTE',
-        urlOficial: 'https://externo.test',
-      }
-    );
-  
+    const eventoRango = new Evento({
+      id: 'LOCAL-100',
+      origen: 'LOCAL',
+      titulo: 'Restaurante maria',
+      descripcion: 'mejores platos',
+      pais: 'Colombia',
+      departamento: 'Cundinamarca',
+      ciudad: 'Bogotá',
+      direccion: 'Av. Siempre Viva 123',
+      horario: new HorarioRango(b(`${hoy}T23:30`), b(`2026-12-02T01:00`)),
+      tarifas: [new Tarifa('Platino', 20000, true)],
+      capacidadMaxima: 100,
+      cuposDisponibles: 50,
+      estado: 'VIGENTE',
+      urlOficial: 'https://externo.test',
+    });
+
     const sut = new ConsultadorEventos(
       new StubRepositorioEventos('ok', [eventoRango]),
       new StubProveedorExterno('ok', []),
@@ -519,15 +516,14 @@ describe('T-15: casos de borde adicionales',()=>{
     });
     // Assert
     expect(resultado.eventos.map((e) => e.id)).toEqual(['LOCAL-100']);
-
   });
-  it('Solo horario: eventos ordenados por tarifa',async ()=>{
+  it('Solo horario: eventos ordenados por tarifa', async () => {
     // Arrange
     const { E1, E2, E3, E4, E5 } = crearDatosLocales();
     const rango18a22 = { inicio: b(`${hoy}T18:00`), fin: b(`${hoy}T22:00`) };
 
     const sut = new ConsultadorEventos(
-      new StubRepositorioEventos('ok', [E1,E2,E3,E4,E5]),
+      new StubRepositorioEventos('ok', [E1, E2, E3, E4, E5]),
       new StubProveedorExterno('ok', []),
       relojFijo('12:00'),
     );
@@ -536,9 +532,6 @@ describe('T-15: casos de borde adicionales',()=>{
       rangoHorario: rango18a22,
     });
     // Assert
-    expect(resultado.eventos.map((e) => e.id)).toEqual(['LOCAL-3','LOCAL-1']);
-
-  })
-
-})
-
+    expect(resultado.eventos.map((e) => e.id)).toEqual(['LOCAL-3', 'LOCAL-1']);
+  });
+});
