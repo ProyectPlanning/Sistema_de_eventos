@@ -1,8 +1,42 @@
 import { HttpStatus, Logger } from '@nestjs/common';
 import type { ArgumentsHost } from '@nestjs/common';
-import { aFiltroEventos } from './Eventos_Controller';
+import { ControladorDeEventos, aFiltroEventos } from './Eventos_Controller';
+import { ConsultaEventosQueryDTO } from './Eventos_Dto';
+import type { ResultadoConsultaDTO } from './Eventos_Dto';
 import { ErrorValidacion, ServicioNoDisponibleError } from './Eventos_Errores';
 import { FiltroExcepcionesEventos } from './Eventos_Excepciones_Filter';
+import type { ConsultadorEventos } from './Eventos_Service';
+
+describe('ControladorDeEventos.consultar', () => {
+  it('pasa el filtro al servicio y devuelve su resultado tal cual (200)', async () => {
+    // Arrange
+    const resultado: ResultadoConsultaDTO = {
+      eventos: [],
+      localesDisponibles: true,
+      externosDisponibles: false,
+    };
+    const consultador = {
+      consultarEventos: jest.fn().mockResolvedValue(resultado),
+    };
+    const controlador = new ControladorDeEventos(
+      consultador as unknown as ConsultadorEventos,
+    );
+    const query = Object.assign(new ConsultaEventosQueryDTO(), {
+      ciudad: 'Cali',
+      presupuestoMaximo: '0',
+    });
+
+    // Act
+    const respuesta = await controlador.consultar(query);
+
+    // Assert: el presupuesto llega al servicio como número y la respuesta no se modifica
+    expect(consultador.consultarEventos).toHaveBeenCalledWith({
+      zonaGeografica: { ciudad: 'Cali' },
+      presupuestoMaximo: 0,
+    });
+    expect(respuesta).toBe(resultado);
+  });
+});
 
 describe('aFiltroEventos', () => {
   it('sin parámetros devuelve {} (sin claves undefined)', () => {
