@@ -8,6 +8,7 @@ import {
 } from './Eventos_Errores';
 import { HorarioRango } from './Horario_Rango';
 import { IProveedorEventosExternos } from './Proveedor_Eventos_Externos';
+import { departamentoDeCiudad } from './Ubicaciones_Colombia';
 
 // ───────────────────────────── constantes ─────────────────────────────
 
@@ -121,7 +122,7 @@ export class AdaptadorDeEventosExternos implements IProveedorEventosExternos {
     this.registrador =
       opciones.registrador ?? new Logger(AdaptadorDeEventosExternos.name);
     this.plazoRespuestaMs = opciones.plazoRespuestaMs ?? 2000;
-    this.plazoPeticionMs = opciones.plazoPeticionMs ?? 10_000;
+    this.plazoPeticionMs = opciones.plazoPeticionMs ?? 20_000;
     this.vigenciaCacheMs = opciones.vigenciaCacheMs ?? 24 * msHora;
     this.maxEntradasCache = opciones.maxEntradasCache ?? 100;
   }
@@ -345,7 +346,9 @@ function convertirEvento(
       titulo,
       descripcion: texto(registro.type) ?? lugar ?? '',
       pais: 'Colombia',
-      departamento: '', // la fuente no lo informa
+      // La fuente solo informa la ciudad: el departamento sale de la tabla del frontend ('' si
+      // la ciudad no está; en ese caso el evento no coincide cuando el filtro pide departamento).
+      departamento: departamentoDeCiudad(ubicacion.ciudad) ?? '',
       ciudad: ubicacion.ciudad,
       direccion: lugar,
       horario,
@@ -488,9 +491,15 @@ function crearIdCorto(
 
 // ───────────────────────────── filtros y utilidades ─────────────────────────────
 
+/**
+ * La ciudad es más específica que el departamento; sin ninguno, todo el país.
+ * Se consulta en inglés ("Events in ...") porque coincide con hl=en: en pruebas reales
+ * "Eventos en Antioquia, Colombia" no devolvió resultados y "Events in Antioquia, Colombia" sí.
+ */
 function construirConsulta(filtro: FiltroEventosDTO): string {
-  const ciudad = filtro.zonaGeografica?.ciudad?.trim();
-  return ciudad ? `Eventos en ${ciudad}, Colombia` : 'Eventos en Colombia';
+  const zona = filtro.zonaGeografica;
+  const lugar = zona?.ciudad?.trim() || zona?.departamento?.trim();
+  return lugar ? `Events in ${lugar}, Colombia` : 'Events in Colombia';
 }
 
 /** Zona: igual a C5, sin distinguir mayúsculas, tildes ni espacios de los extremos. */
