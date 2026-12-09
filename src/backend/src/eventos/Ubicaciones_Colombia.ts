@@ -127,3 +127,65 @@ const departamentoPorCiudad = new Map<string, string>(
 export function departamentoDeCiudad(ciudad: string): string | undefined {
   return departamentoPorCiudad.get(normalizarNombre(ciudad));
 }
+
+/**
+ * Ciudades que se consultan en SerpApi cuando el filtro trae solo el departamento: la capital
+ * (o la ciudad más grande) y la siguiente más poblada de la tabla. Google Events responde de
+ * forma inestable con nombres de departamento ("Atlántico, Colombia" a veces no trae nada) y
+ * estable con nombres de ciudad, así que nunca se le pasa el departamento.
+ * Todas deben existir en UBICACIONES (lo verifica Ubicaciones_Colombia.spec.ts).
+ */
+export const CIUDADES_PRINCIPALES: Readonly<Record<string, readonly string[]>> =
+  {
+    Amazonas: ['Leticia', 'Puerto Nariño'],
+    Antioquia: ['Medellín', 'Bello'],
+    Arauca: ['Arauca', 'Saravena'],
+    Atlántico: ['Barranquilla', 'Soledad'],
+    'Bogotá D.C.': ['Bogotá'],
+    Bolívar: ['Cartagena', 'Magangué'],
+    Boyacá: ['Tunja', 'Duitama'],
+    Caldas: ['Manizales', 'La Dorada'],
+    Caquetá: ['Florencia', 'San Vicente del Caguán'],
+    Casanare: ['Yopal', 'Aguazul'],
+    Cauca: ['Popayán', 'Santander de Quilichao'],
+    Cesar: ['Valledupar', 'Aguachica'],
+    Chocó: ['Quibdó', 'Istmina'],
+    Córdoba: ['Montería', 'Lorica'],
+    // Su capital (Bogotá) es otro departamento en la tabla: se usan las dos ciudades más grandes.
+    Cundinamarca: ['Soacha', 'Zipaquirá'],
+    Guainía: ['Inírida'],
+    Guaviare: ['San José del Guaviare'],
+    Huila: ['Neiva', 'Pitalito'],
+    'La Guajira': ['Riohacha', 'Maicao'],
+    Magdalena: ['Santa Marta', 'Ciénaga'],
+    Meta: ['Villavicencio', 'Acacías'],
+    Nariño: ['Pasto', 'Tumaco'],
+    'Norte de Santander': ['Cúcuta', 'Ocaña'],
+    Putumayo: ['Mocoa', 'Puerto Asís'],
+    Quindío: ['Armenia', 'Calarcá'],
+    Risaralda: ['Pereira', 'Dosquebradas'],
+    'San Andrés y Providencia': ['San Andrés'],
+    Santander: ['Bucaramanga', 'Floridablanca'],
+    Sucre: ['Sincelejo', 'Corozal'],
+    Tolima: ['Ibagué', 'Espinal'],
+    'Valle del Cauca': ['Cali', 'Palmira'],
+    Vaupés: ['Mitú'],
+    Vichada: ['Puerto Carreño'],
+  };
+
+const ciudadesPorDepartamento = new Map<string, readonly string[]>(
+  Object.entries(CIUDADES_PRINCIPALES).map(([departamento, ciudades]) => [
+    normalizarNombre(departamento),
+    ciudades,
+  ]),
+);
+
+/**
+ * Ciudades principales de un departamento, o undefined si no está en la tabla.
+ * No distingue mayúsculas, tildes ni puntuación ("bogota dc" → ['Bogotá']).
+ */
+export function ciudadesPrincipalesDe(
+  departamento: string,
+): readonly string[] | undefined {
+  return ciudadesPorDepartamento.get(normalizarNombre(departamento));
+}

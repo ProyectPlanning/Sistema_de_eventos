@@ -9,7 +9,7 @@ import { HorarioRango } from './Horario_Rango';
 /**
  * Todas las pruebas usan un fetch simulado: nunca se llama a SerpApi de verdad (la cuota es
  * de 250 búsquedas al mes). Los plazos se acortan (30 ms en lugar de 2 s, 300 ms en lugar
- * de 10 s) para probar el límite de respuesta y la petición en segundo plano con tiempos reales.
+ * de 40 s) para probar el límite de respuesta y la petición en segundo plano con tiempos reales.
  */
 
 const ahora = new Date('2026-12-04T22:00:00Z'); // 17:00 en Bogotá
@@ -523,14 +523,45 @@ describe('AdaptadorDeEventosExternos (T-11)', () => {
       expect(fetchFalso.mock.calls[0][1]?.signal).toBeDefined();
     });
 
-    it('sin ciudad pero con departamento consulta "Events in {departamento}, Colombia"', async () => {
+    /** Consultas (q) enviadas a SerpApi, en orden. */
+    function consultasEnviadas(fetchFalso: FetchFalso): (string | null)[] {
+      return fetchFalso.mock.calls.map((llamada) =>
+        new URL(String(llamada[0])).searchParams.get('q'),
+      );
+    }
+
+    it('solo departamento: consulta sus 2 ciudades principales, nunca el departamento', async () => {
       const fetchFalso = fetchQueDevuelve({ events_results: [] });
       const { adaptador } = crear(fetchFalso);
       await adaptador.obtenerEventosExternos({
         zonaGeografica: { departamento: 'Antioquia' },
       });
-      const url = new URL(String(fetchFalso.mock.calls[0][0]));
-      expect(url.searchParams.get('q')).toBe('Events in Antioquia, Colombia');
+      expect(consultasEnviadas(fetchFalso)).toEqual([
+        'Events in Medellín, Colombia',
+        'Events in Bello, Colombia',
+      ]);
+    });
+
+    it('solo departamento Bogotá D.C.: consulta "Bogotá" (sin "D.C.")', async () => {
+      const fetchFalso = fetchQueDevuelve({ events_results: [] });
+      const { adaptador } = crear(fetchFalso);
+      await adaptador.obtenerEventosExternos({
+        zonaGeografica: { departamento: 'Bogotá D.C.' },
+      });
+      expect(consultasEnviadas(fetchFalso)).toEqual([
+        'Events in Bogotá, Colombia',
+      ]);
+    });
+
+    it('departamento que no está en la tabla: se consulta tal cual', async () => {
+      const fetchFalso = fetchQueDevuelve({ events_results: [] });
+      const { adaptador } = crear(fetchFalso);
+      await adaptador.obtenerEventosExternos({
+        zonaGeografica: { departamento: 'Departamento Inventado' },
+      });
+      expect(consultasEnviadas(fetchFalso)).toEqual([
+        'Events in Departamento Inventado, Colombia',
+      ]);
     });
 
     it('con ciudad y departamento, la consulta usa la ciudad', async () => {
@@ -1002,6 +1033,84 @@ describe('AdaptadorDeEventosExternos (T-11)', () => {
         expect(mensaje).not.toContain(entornoCompleto.SERPAPI_API_KEY);
         expect(mensaje).not.toContain('serpapi.com');
       }
+    });
+  });
+
+  describe('departamento sin ciudad: varias ciudades en paralelo', () => {
+    const antioquia: FiltroEventosDTO = {
+      zonaGeografica: { departamento: 'Antioquia' },
+    };
+    const enMedellin = crudo({
+      title: 'Concierto en Medellín',
+      address: ['Teatro Pablo Tobón', 'Medellín, Colombia'],
+    });
+    const enBello = crudo({
+      title: 'Feria en Bello',
+      address: ['Parque de Bello', 'Bello, Colombia'],
+    });
+
+    /** Responde según la ciudad de la consulta; `null` = la consulta de esa ciudad falla (500). */
+    function fetchPorCiudad(respuestas: Record<string, unknown[] | null>) {
+      return jest.fn(async (entrada: unknown, _init?: RequestInit) => {
+        const q = new URL(String(entrada)).searchParams.get('q') ?? '';
+        const ciudad = Object.keys(respuestas).find((c) => q.includes(c));
+        const eventos = ciudad === undefined ? [] : respuestas[ciudad];
+        return eventos === null
+          ? respuestaJson({}, 500)
+          : respuestaJson({ events_results: eventos });
+      });
+    }
+
+    it('une los eventos de las dos ciudades', async () => {
+      const { adaptador } = crear(
+        fetchPorCiudad({ Medellín: [enMedellin], Bello: [enBello] }),
+      );
+      const titulos = (await adaptador.obtenerEventosExternos(antioquia))
+        .map((e) => e.props.titulo)
+        .sort();
+      expect(titulos).toEqual(['Concierto en Medellín', 'Feria en Bello']);
+    });
+
+    it('un evento que llega en las dos consultas aparece una sola vez', async () => {
+      const { adaptador } = crear(
+        fetchPorCiudad({
+          Medellín: [enMedellin],
+          Bello: [enMedellin, enBello],
+        }),
+      );
+      expect(await adaptador.obtenerEventosExternos(antioquia)).toHaveLength(2);
+    });
+
+    it('si una ciudad falla, devuelve los eventos de la otra', async () => {
+      const { adaptador } = crear(
+        fetchPorCiudad({ Medellín: [enMedellin], Bello: null }),
+      );
+      const eventos = await adaptador.obtenerEventosExternos(antioquia);
+      expect(eventos.map((e) => e.props.titulo)).toEqual([
+        'Concierto en Medellín',
+      ]);
+    });
+
+    it('si fallan todas, lanza ErrorProveedorExterno', async () => {
+      const { adaptador } = crear(
+        fetchPorCiudad({ Medellín: null, Bello: null }),
+      );
+      expect(
+        await causaDelFallo(adaptador.obtenerEventosExternos(antioquia)),
+      ).toEqual([{ proveedor: 'SERPAPI', causa: 'HTTP' }]);
+    });
+
+    it('cada ciudad usa su caché: buscar luego "Medellín" no vuelve a llamar a SerpApi', async () => {
+      const fetchFalso = fetchPorCiudad({
+        Medellín: [enMedellin],
+        Bello: [enBello],
+      });
+      const { adaptador } = crear(fetchFalso);
+      await adaptador.obtenerEventosExternos(antioquia);
+      await adaptador.obtenerEventosExternos({
+        zonaGeografica: { ciudad: 'Medellín' },
+      });
+      expect(fetchFalso.mock.calls.length).toBe(2);
     });
   });
 });
