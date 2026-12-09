@@ -8,7 +8,10 @@ import {
 } from './Eventos_Errores';
 import { HorarioRango } from './Horario_Rango';
 import { IProveedorEventosExternos } from './Proveedor_Eventos_Externos';
-import { departamentoDeCiudad } from './Ubicaciones_Colombia';
+import {
+  ciudadesPrincipalesDe,
+  departamentoDeCiudad,
+} from './Ubicaciones_Colombia';
 
 // ───────────────────────────── constantes ─────────────────────────────
 
@@ -28,6 +31,8 @@ const offsetBogotaMs = 5 * msHora;
 const duracionConHoraMs = 2 * msHora;
 /** Una fecha sin año que ya pasó hace más de esto se interpreta en el año siguiente. */
 const margenFechaPasadaMs = 30 * msDia;
+/** Pausa tras un 429 cuando SerpApi no envía Retry-After o lo envía inválido (T-17). */
+const pausaPorDefectoMs = 60_000;
 
 const mesesPorAbreviatura: Readonly<Record<string, number>> = {
   jan: 1,
@@ -64,7 +69,7 @@ export interface OpcionesAdaptadorEventosExternos {
   registrador?: Pick<Logger, 'warn' | 'error'>;
   /** Tiempo máximo que espera quien consulta (C6: 2000 ms). */
   plazoRespuestaMs?: number;
-  /** Tiempo máximo de la petición a SerpApi, que sigue en segundo plano (10 s). */
+  /** Tiempo máximo de la petición a SerpApi, que sigue en segundo plano (40 s). */
   plazoPeticionMs?: number;
   /** Cuánto dura una consulta en el caché (24 h). */
   vigenciaCacheMs?: number;
@@ -90,13 +95,18 @@ interface EntradaCache {
  * Proveedor de eventos externos: Google Events a través de SerpApi (T-11, contrato C6).
  *
  * - Responde en ≤ 2 s. Si SerpApi tarda más y no hay caché, lanza TIMEOUT, pero la petición
- *   NO se cancela: sigue en segundo plano (hasta 10 s) y llena el caché para la siguiente
+ *   NO se cancela: sigue en segundo plano (hasta 40 s) y llena el caché para la siguiente
  *   consulta. Así no se pierde una búsqueda que ya se pagó de la cuota (250/mes).
  * - Dos consultas simultáneas de la misma ciudad comparten una sola búsqueda.
  * - El caché guarda los eventos ya convertidos y SIN filtrar, así distintos presupuestos o
  *   zonas reutilizan la misma búsqueda. Está en memoria: se vacía si el servidor reinicia.
+ *   Una entrada vencida (24 h) no se borra: si la nueva petición falla, tarda más de 2 s o el
+ *   proveedor está en pausa, se devuelven esos eventos en lugar del error (T-16). Las entradas
+ *   solo salen por el tope de 100. Una búsqueda sin resultados también se guarda.
  * - Lanza ErrorProveedorExterno en lugar de devolver una lista vacía (D-06).
- * - No reintenta ni se pausa ante un 429: eso es T-17.
+ * - Ante un 429 no reintenta (T-17): se pausa el tiempo de Retry-After, o 60 s si no viene.
+ *   Durante la pausa no llama a SerpApi y lanza EN_PAUSA; el caché sigue respondiendo, porque
+ *   leerlo no hace ninguna llamada.
  *
  * Nota para T-12: no lleva @Injectable() porque recibe un objeto de opciones opcional;
  * regístralo con `useFactory: () => new AdaptadorDeEventosExternos()`.
@@ -113,6 +123,8 @@ export class AdaptadorDeEventosExternos implements IProveedorEventosExternos {
 
   private readonly cache = new Map<string, EntradaCache>();
   private readonly enVuelo = new Map<string, Promise<Evento[]>>();
+  /** Hasta cuándo (ms) no se llama a SerpApi tras un 429. Es del proveedor, no de una ciudad: la cuota es de la API key. */
+  private pausadoHasta = 0;
 
   constructor(opciones: OpcionesAdaptadorEventosExternos = {}) {
     this.fetchImpl =
@@ -122,7 +134,7 @@ export class AdaptadorDeEventosExternos implements IProveedorEventosExternos {
     this.registrador =
       opciones.registrador ?? new Logger(AdaptadorDeEventosExternos.name);
     this.plazoRespuestaMs = opciones.plazoRespuestaMs ?? 2000;
-    this.plazoPeticionMs = opciones.plazoPeticionMs ?? 20_000;
+    this.plazoPeticionMs = opciones.plazoPeticionMs ?? 40_000;
     this.vigenciaCacheMs = opciones.vigenciaCacheMs ?? 24 * msHora;
     this.maxEntradasCache = opciones.maxEntradasCache ?? 100;
   }
@@ -135,8 +147,8 @@ export class AdaptadorDeEventosExternos implements IProveedorEventosExternos {
     const paisPedido = normalizar(zona?.pais);
     if (paisPedido !== '' && paisPedido !== 'colombia') return [];
 
-    const eventos = await this.obtenerEventosDeConsulta(
-      construirConsulta(filtro),
+    const eventos = await this.obtenerEventosDeConsultas(
+      construirConsultas(filtro),
     );
 
     // Filtros de C6 (sin mutar `filtro`): zona y presupuesto. No filtra por horario ni vencimiento.
@@ -151,17 +163,68 @@ export class AdaptadorDeEventosExternos implements IProveedorEventosExternos {
 
   // ───────────── caché, petición en segundo plano y límite de 2 s ─────────────
 
+  /**
+   * Con una sola consulta, sus eventos o su error. Con varias (departamento sin ciudad), se
+   * lanzan en paralelo, cada una con su caché y su límite de 2 s: se unen los eventos de las
+   * que respondieron (sin repetir) y solo si fallan todas se lanza el error.
+   */
+  private async obtenerEventosDeConsultas(
+    consultas: string[],
+  ): Promise<Evento[]> {
+    if (consultas.length === 1) {
+      return this.obtenerEventosDeConsulta(consultas[0]);
+    }
+
+    const resultados = await Promise.allSettled(
+      consultas.map((consulta) => this.obtenerEventosDeConsulta(consulta)),
+    );
+
+    const eventos = new Map<string, Evento>();
+    let respondio = false;
+    for (const resultado of resultados) {
+      if (resultado.status === 'fulfilled') {
+        respondio = true;
+        for (const evento of resultado.value) {
+          eventos.set(evento.props.id, evento);
+        }
+      } else if (!(resultado.reason instanceof ErrorProveedorExterno)) {
+        throw resultado.reason; // un error inesperado (bug) no se disfraza de fallo del proveedor
+      }
+    }
+    if (respondio) return [...eventos.values()];
+
+    const primerRechazo = resultados[0] as PromiseRejectedResult;
+    throw primerRechazo.reason;
+  }
+
   private async obtenerEventosDeConsulta(consulta: string): Promise<Evento[]> {
     const clave = normalizar(consulta);
 
     const guardado = this.cache.get(clave);
-    if (guardado && guardado.expiraEn > this.reloj().getTime()) {
+    const ahora = this.reloj().getTime();
+    if (guardado && guardado.expiraEn > ahora) {
       return guardado.eventos;
     }
 
-    const peticion =
-      this.enVuelo.get(clave) ?? this.iniciarPeticion(clave, consulta);
-    return this.esperarConLimite(peticion);
+    try {
+      // T-17: en pausa por un 429 no se hace la llamada.
+      if (ahora < this.pausadoHasta) {
+        throw new ErrorProveedorExterno([
+          { proveedor: 'SERPAPI', causa: 'EN_PAUSA' },
+        ]);
+      }
+      const peticion =
+        this.enVuelo.get(clave) ?? this.iniciarPeticion(clave, consulta);
+      return await this.esperarConLimite(peticion);
+    } catch (error) {
+      // T-16: una entrada vencida sirve de respaldo si SerpApi falla, tarda más de 2 s o está
+      // en pausa. Es mejor mostrar eventos de ayer que ninguno; si la petición sigue en segundo
+      // plano y termina bien, actualiza el caché.
+      if (guardado && error instanceof ErrorProveedorExterno) {
+        return guardado.eventos;
+      }
+      throw error;
+    }
   }
 
   /** Lanza la búsqueda y la deja registrada "en vuelo" para que otras consultas se enganchen. */
@@ -237,6 +300,16 @@ export class AdaptadorDeEventosExternos implements IProveedorEventosExternos {
     }
   }
 
+  private pausarPor429(retryAfter: string | null): void {
+    const ahora = this.reloj().getTime();
+    const pausaMs = calcularPausaMs(retryAfter, ahora);
+    this.pausadoHasta = ahora + pausaMs;
+    // Sin URL ni cuerpo: la URL lleva la API key.
+    this.registrador.warn(
+      `SerpApi respondió 429 (límite de cuota). No se reintenta; se pausa ${Math.ceil(pausaMs / 1000)} s, hasta ${new Date(this.pausadoHasta).toISOString()}`,
+    );
+  }
+
   // ───────────── petición HTTP ─────────────
 
   private async pedirYConvertir(consulta: string): Promise<Evento[]> {
@@ -265,8 +338,12 @@ export class AdaptadorDeEventosExternos implements IProveedorEventosExternos {
       throw new FalloSerpApi(esAborto(error) ? 'TIMEOUT' : 'RED');
     }
 
-    // 429: solo se clasifica. La pausa con Retry-After y el estado EN_PAUSA son de T-17.
-    if (respuesta.status === 429) throw new FalloSerpApi('LIMITE_CUOTA');
+    // 429 (T-17): no se reintenta; se pausa el proveedor. Ocurre también si la petición ya
+    // estaba en segundo plano, así que la pausa protege a las consultas siguientes.
+    if (respuesta.status === 429) {
+      this.pausarPor429(respuesta.headers.get('retry-after'));
+      throw new FalloSerpApi('LIMITE_CUOTA');
+    }
     if (!respuesta.ok) throw new FalloSerpApi('HTTP');
 
     let cuerpo: unknown;
@@ -291,8 +368,8 @@ export class AdaptadorDeEventosExternos implements IProveedorEventosExternos {
       const mensaje = datos.error;
       if (typeof mensaje === 'string') {
         // SerpApi responde 200 con un campo "error" también para consultas sin resultados.
-        // PENDIENTE DE VERIFICAR el texto exacto con una búsqueda real sin resultados:
-        // si fuera otro, esa consulta lanzaría HTTP (falla "segura": avisa en vez de callar).
+        // Texto verificado con una búsqueda real ("Events in Inírida, Colombia", 9 dic 2026):
+        // "Google hasn't returned any results for this query." (events_results_state: "Fully empty").
         if (esSinResultados(mensaje)) return [];
         throw new FalloSerpApi('HTTP'); // p. ej. "Invalid API key"
       }
@@ -492,14 +569,28 @@ function crearIdCorto(
 // ───────────────────────────── filtros y utilidades ─────────────────────────────
 
 /**
- * La ciudad es más específica que el departamento; sin ninguno, todo el país.
- * Se consulta en inglés ("Events in ...") porque coincide con hl=en: en pruebas reales
- * "Eventos en Antioquia, Colombia" no devolvió resultados y "Events in Antioquia, Colombia" sí.
+ * Con ciudad, esa ciudad. Con solo departamento, sus ciudades principales: Google Events responde
+ * de forma inestable con nombres de departamento y estable con nombres de ciudad. Un
+ * departamento que no está en la tabla se consulta tal cual. Sin ninguno, todo el país.
+ * Se consulta en inglés ("Events in ...") porque coincide con hl=en.
  */
-function construirConsulta(filtro: FiltroEventosDTO): string {
+function construirConsultas(filtro: FiltroEventosDTO): string[] {
   const zona = filtro.zonaGeografica;
-  const lugar = zona?.ciudad?.trim() || zona?.departamento?.trim();
-  return lugar ? `Events in ${lugar}, Colombia` : 'Events in Colombia';
+  const ciudad = zona?.ciudad?.trim();
+  if (ciudad) return [consultaDe(ciudad)];
+
+  const departamento = zona?.departamento?.trim();
+  if (departamento) {
+    const principales = ciudadesPrincipalesDe(departamento);
+    return principales
+      ? principales.map(consultaDe)
+      : [consultaDe(departamento)];
+  }
+  return ['Events in Colombia'];
+}
+
+function consultaDe(lugar: string): string {
+  return `Events in ${lugar}, Colombia`;
 }
 
 /** Zona: igual a C5, sin distinguir mayúsculas, tildes ni espacios de los extremos. */
@@ -542,6 +633,18 @@ function leerTasaUsdCop(
 ): number | undefined {
   const tasa = Number(entorno.TASA_USD_COP);
   return Number.isFinite(tasa) && tasa > 0 ? tasa : undefined;
+}
+
+/**
+ * Retry-After admite segundos ("120") o una fecha HTTP ("Wed, 09 Dec 2026 05:00:00 GMT").
+ * Si falta, es inválido o la fecha ya pasó, se usan 60 s.
+ */
+function calcularPausaMs(retryAfter: string | null, ahora: number): number {
+  const valor = retryAfter?.trim() ?? '';
+  if (/^\d+$/.test(valor)) return Number(valor) * 1000;
+  const fecha = Date.parse(valor);
+  if (Number.isFinite(fecha) && fecha > ahora) return fecha - ahora;
+  return pausaPorDefectoMs;
 }
 
 function esSinResultados(mensaje: string): boolean {

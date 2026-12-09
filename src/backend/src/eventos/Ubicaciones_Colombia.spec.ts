@@ -1,4 +1,9 @@
-import { UBICACIONES, departamentoDeCiudad } from './Ubicaciones_Colombia';
+import {
+  CIUDADES_PRINCIPALES,
+  UBICACIONES,
+  ciudadesPrincipalesDe,
+  departamentoDeCiudad,
+} from './Ubicaciones_Colombia';
 
 describe('Ubicaciones_Colombia (copia de la tabla del frontend)', () => {
   it('devuelve el nombre oficial del departamento de una ciudad', () => {
@@ -30,5 +35,37 @@ describe('Ubicaciones_Colombia (copia de la tabla del frontend)', () => {
         expect(departamentoDeCiudad(ciudad)).toBe(departamento);
       }
     }
+  });
+
+  describe('ciudades principales por departamento', () => {
+    it('cada departamento de la tabla tiene 1 o 2 ciudades principales', () => {
+      expect(Object.keys(CIUDADES_PRINCIPALES).sort()).toEqual(
+        Object.keys(UBICACIONES).sort(),
+      );
+      for (const ciudades of Object.values(CIUDADES_PRINCIPALES)) {
+        expect(ciudades.length).toBeGreaterThanOrEqual(1);
+        expect(ciudades.length).toBeLessThanOrEqual(2);
+      }
+    });
+
+    it('cada ciudad principal está en la tabla y pertenece a su departamento', () => {
+      for (const [departamento, ciudades] of Object.entries(
+        CIUDADES_PRINCIPALES,
+      )) {
+        for (const ciudad of ciudades) {
+          expect(departamentoDeCiudad(ciudad)).toBe(departamento);
+        }
+      }
+    });
+
+    it('busca el departamento sin distinguir mayúsculas, tildes ni puntuación', () => {
+      expect(ciudadesPrincipalesDe('Antioquia')).toEqual(['Medellín', 'Bello']);
+      expect(ciudadesPrincipalesDe('bogota dc')).toEqual(['Bogotá']);
+      expect(ciudadesPrincipalesDe('ATLANTICO')).toEqual([
+        'Barranquilla',
+        'Soledad',
+      ]);
+      expect(ciudadesPrincipalesDe('Departamento Inventado')).toBeUndefined();
+    });
   });
 });
