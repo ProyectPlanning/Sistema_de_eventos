@@ -4,6 +4,7 @@ import {
   AdaptadorDeEventosExternos,
   type OpcionesAdaptadorEventosExternos,
 } from './Adaptador_Eventos_Externos';
+import type { Evento } from './Eventos_Entity';
 import { HorarioRango } from './Horario_Rango';
 
 /**
@@ -366,6 +367,7 @@ describe('AdaptadorDeEventosExternos (T-11)', () => {
     });
 
     it('departamento: se asigna según la ciudad (misma tabla del frontend)', async () => {
+      // Arrange: SerpApi solo informa la ciudad; una de ellas no está en la tabla
       const { adaptador } = crear(
         fetchQueDevuelve({
           events_results: [
@@ -386,9 +388,11 @@ describe('AdaptadorDeEventosExternos (T-11)', () => {
           ],
         }),
       );
+      // Act
       const departamentos = (
         await adaptador.obtenerEventosExternos(sinFiltro)
       ).map((e) => [e.props.titulo, e.props.departamento]);
+      // Assert: cada ciudad recibe su departamento; la desconocida queda vacía
       expect(departamentos).toEqual([
         ['Bogotá', 'Bogotá D.C.'],
         ['Medellín', 'Antioquia'],
@@ -399,7 +403,9 @@ describe('AdaptadorDeEventosExternos (T-11)', () => {
     });
 
     it('zona: el filtro por departamento encuentra los eventos de sus ciudades', async () => {
+      // Arrange: dos eventos de Bogotá y uno de Medellín
       const { adaptador } = crear(fetchQueDevuelve(cuerpo));
+      // Act + Assert: cada departamento trae solo los de sus ciudades
       const bogota = await adaptador.obtenerEventosExternos({
         zonaGeografica: { departamento: 'Bogotá D.C.' },
       });
@@ -418,7 +424,9 @@ describe('AdaptadorDeEventosExternos (T-11)', () => {
     });
 
     it('zona: departamento y ciudad juntos deben coincidir los dos', async () => {
+      // Arrange
       const { adaptador } = crear(fetchQueDevuelve(cuerpo));
+      // Act + Assert: Antioquia + Medellín coincide; Antioquia + Bogotá no
       const coinciden = await adaptador.obtenerEventosExternos({
         zonaGeografica: { departamento: 'Antioquia', ciudad: 'Medellín' },
       });
@@ -430,6 +438,7 @@ describe('AdaptadorDeEventosExternos (T-11)', () => {
     });
 
     it('zona: una ciudad fuera de la tabla no coincide cuando se filtra por departamento', async () => {
+      // Arrange: un evento de un pueblo que no está en la tabla (departamento vacío)
       const { adaptador } = crear(
         fetchQueDevuelve({
           events_results: [
@@ -437,6 +446,7 @@ describe('AdaptadorDeEventosExternos (T-11)', () => {
           ],
         }),
       );
+      // Act + Assert: se excluye por departamento (es conservador) y aparece por ciudad
       expect(
         await adaptador.obtenerEventosExternos({
           zonaGeografica: { departamento: 'Antioquia' },
@@ -506,13 +516,16 @@ describe('AdaptadorDeEventosExternos (T-11)', () => {
 
   describe('la petición a SerpApi', () => {
     it('envía la consulta (en inglés) con engine, q, gl=co, hl=en y la clave', async () => {
+      // Arrange
       const fetchFalso = fetchQueDevuelve({ events_results: [] });
       const { adaptador } = crear(fetchFalso);
 
+      // Act
       await adaptador.obtenerEventosExternos({
         zonaGeografica: { ciudad: 'Cali' },
       });
 
+      // Assert
       const url = new URL(String(fetchFalso.mock.calls[0][0]));
       expect(url.origin + url.pathname).toBe('https://serpapi.com/search');
       expect(url.searchParams.get('engine')).toBe('google_events');
@@ -531,11 +544,14 @@ describe('AdaptadorDeEventosExternos (T-11)', () => {
     }
 
     it('solo departamento: consulta sus 2 ciudades principales, nunca el departamento', async () => {
+      // Arrange
       const fetchFalso = fetchQueDevuelve({ events_results: [] });
       const { adaptador } = crear(fetchFalso);
+      // Act
       await adaptador.obtenerEventosExternos({
         zonaGeografica: { departamento: 'Antioquia' },
       });
+      // Assert
       expect(consultasEnviadas(fetchFalso)).toEqual([
         'Events in Medellín, Colombia',
         'Events in Bello, Colombia',
@@ -543,52 +559,83 @@ describe('AdaptadorDeEventosExternos (T-11)', () => {
     });
 
     it('solo departamento Bogotá D.C.: consulta "Bogotá" (sin "D.C.")', async () => {
+      // Arrange
       const fetchFalso = fetchQueDevuelve({ events_results: [] });
       const { adaptador } = crear(fetchFalso);
+      // Act
       await adaptador.obtenerEventosExternos({
         zonaGeografica: { departamento: 'Bogotá D.C.' },
       });
+      // Assert
       expect(consultasEnviadas(fetchFalso)).toEqual([
         'Events in Bogotá, Colombia',
       ]);
     });
 
     it('departamento que no está en la tabla: se consulta tal cual', async () => {
+      // Arrange
       const fetchFalso = fetchQueDevuelve({ events_results: [] });
       const { adaptador } = crear(fetchFalso);
+      // Act
       await adaptador.obtenerEventosExternos({
         zonaGeografica: { departamento: 'Departamento Inventado' },
       });
+      // Assert
       expect(consultasEnviadas(fetchFalso)).toEqual([
         'Events in Departamento Inventado, Colombia',
       ]);
     });
 
     it('con ciudad y departamento, la consulta usa la ciudad', async () => {
+      // Arrange
       const fetchFalso = fetchQueDevuelve({ events_results: [] });
       const { adaptador } = crear(fetchFalso);
+      // Act
       await adaptador.obtenerEventosExternos({
         zonaGeografica: { departamento: 'Antioquia', ciudad: 'Medellín' },
       });
+      // Assert
       const url = new URL(String(fetchFalso.mock.calls[0][0]));
       expect(url.searchParams.get('q')).toBe('Events in Medellín, Colombia');
     });
 
     it('sin ciudad en el filtro consulta "Events in Colombia"', async () => {
+      // Arrange
       const fetchFalso = fetchQueDevuelve({ events_results: [] });
       const { adaptador } = crear(fetchFalso);
+      // Act
       await adaptador.obtenerEventosExternos(sinFiltro);
+      // Assert
       const url = new URL(String(fetchFalso.mock.calls[0][0]));
       expect(url.searchParams.get('q')).toBe('Events in Colombia');
     });
 
     it('una respuesta sin resultados no es un fallo: devuelve []', async () => {
+      // Arrange: SerpApi responde 200 con el campo error de "sin resultados"
       const { adaptador } = crear(
         fetchQueDevuelve({
           error: "Google hasn't returned any results for this query.",
         }),
       );
+      // Act + Assert
       expect(await adaptador.obtenerEventosExternos(sinFiltro)).toEqual([]);
+    });
+
+    it('una búsqueda sin resultados se guarda en caché: no vuelve a gastar cuota (T-16)', async () => {
+      // Arrange
+      const fetchFalso = fetchQueDevuelve({
+        error: "Google hasn't returned any results for this query.",
+      });
+      const { adaptador } = crear(fetchFalso);
+      const inirida = { zonaGeografica: { ciudad: 'Inírida' } };
+
+      // Act
+      await adaptador.obtenerEventosExternos(inirida);
+      const segunda = await adaptador.obtenerEventosExternos(inirida);
+
+      // Assert: una sola búsqueda real
+      expect(segunda).toEqual([]);
+      expect(fetchFalso.mock.calls.length).toBe(1);
     });
   });
 
@@ -863,6 +910,96 @@ describe('AdaptadorDeEventosExternos (T-11)', () => {
       }); // ya no está
       expect(fetchFalso.mock.calls.length).toBe(4);
     });
+
+    describe('caché vencido como respaldo (T-16)', () => {
+      /** Reloj que se puede adelantar y fetch que entrega las respuestas en orden. */
+      function escenario(respuestas: Response[]) {
+        let ms = ahora.getTime();
+        const fetchFalso = jest.fn(
+          async (_entrada: unknown, _init?: RequestInit) =>
+            respuestas.shift() ?? respuestaJson({}, 500),
+        );
+        const { adaptador } = crear(fetchFalso, {
+          reloj: () => new Date(ms),
+          vigenciaCacheMs: 1000,
+        });
+        return {
+          adaptador,
+          fetchFalso,
+          avanzar: (delta: number) => {
+            ms += delta;
+          },
+        };
+      }
+      const viejo = respuestaJson({
+        events_results: [crudo({ title: 'Viejo' })],
+      });
+      const titulos = (eventos: Evento[]) => eventos.map((e) => e.props.titulo);
+
+      it('entrada vencida + petición que falla → devuelve los eventos viejos', async () => {
+        // Arrange: el caché se llena y vence; la nueva petición responde 500
+        const { adaptador, fetchFalso, avanzar } = escenario([
+          viejo,
+          respuestaJson({}, 500),
+        ]);
+        await adaptador.obtenerEventosExternos(sinFiltro);
+        avanzar(1001);
+
+        // Act
+        const eventos = await adaptador.obtenerEventosExternos(sinFiltro);
+
+        // Assert: se intentó de nuevo, pero se responde con lo guardado
+        expect(titulos(eventos)).toEqual(['Viejo']);
+        expect(fetchFalso.mock.calls.length).toBe(2);
+      });
+
+      it('entrada vencida + petición exitosa → devuelve los nuevos y actualiza el caché', async () => {
+        // Arrange
+        const { adaptador, fetchFalso, avanzar } = escenario([
+          viejo,
+          respuestaJson({ events_results: [crudo({ title: 'Nuevo' })] }),
+        ]);
+        await adaptador.obtenerEventosExternos(sinFiltro);
+        avanzar(1001);
+
+        // Act
+        const eventos = await adaptador.obtenerEventosExternos(sinFiltro);
+        const otraVez = await adaptador.obtenerEventosExternos(sinFiltro);
+
+        // Assert: la tercera consulta sale del caché actualizado
+        expect(titulos(eventos)).toEqual(['Nuevo']);
+        expect(titulos(otraVez)).toEqual(['Nuevo']);
+        expect(fetchFalso.mock.calls.length).toBe(2);
+      });
+
+      it('sin entrada + petición que falla → lanza ErrorProveedorExterno, como antes', async () => {
+        // Arrange
+        const { adaptador } = escenario([respuestaJson({}, 500)]);
+
+        // Act + Assert
+        expect(
+          await causaDelFallo(adaptador.obtenerEventosExternos(sinFiltro)),
+        ).toEqual([{ proveedor: 'SERPAPI', causa: 'HTTP' }]);
+      });
+
+      it('entrada vencida + proveedor en pausa (429) → eventos viejos sin llamar a SerpApi', async () => {
+        // Arrange: el caché vence y la nueva petición recibe 429 (pausa de 60 s)
+        const { adaptador, fetchFalso, avanzar } = escenario([
+          viejo,
+          respuestaJson({}, 429),
+        ]);
+        await adaptador.obtenerEventosExternos(sinFiltro);
+        avanzar(1001);
+        await adaptador.obtenerEventosExternos(sinFiltro); // recibe el 429
+
+        // Act: otra consulta dentro de la pausa
+        const eventos = await adaptador.obtenerEventosExternos(sinFiltro);
+
+        // Assert
+        expect(titulos(eventos)).toEqual(['Viejo']);
+        expect(fetchFalso.mock.calls.length).toBe(2);
+      });
+    });
   });
 
   describe('regla del 429 (T-17): sin reintento, pausa y advertencia', () => {
@@ -902,30 +1039,36 @@ describe('AdaptadorDeEventosExternos (T-11)', () => {
     }
 
     it('Retry-After en segundos: EN_PAUSA sin llamar a SerpApi hasta que vence', async () => {
+      // Arrange: SerpApi responde 429 con Retry-After: 120
       const { adaptador, fetchFalso, avanzar } = escenario429({
         'Retry-After': '120',
       });
 
+      // Act + Assert: sin reintento (1 llamada)
       expect(
         await causaDelFallo(adaptador.obtenerEventosExternos(sinFiltro)),
       ).toEqual([{ proveedor: 'SERPAPI', causa: 'LIMITE_CUOTA' }]);
       expect(fetchFalso.mock.calls.length).toBe(1); // no reintenta
 
+      // Act + Assert: a 1 ms de terminar la pausa, EN_PAUSA sin llamar a SerpApi
       avanzar(119_999);
       expect(
         await causaDelFallo(adaptador.obtenerEventosExternos(sinFiltro)),
       ).toEqual([{ proveedor: 'SERPAPI', causa: 'EN_PAUSA' }]);
       expect(fetchFalso.mock.calls.length).toBe(1); // en pausa no se llama
 
+      // Act + Assert: vencida la pausa, vuelve a consultar
       avanzar(1);
       expect(await adaptador.obtenerEventosExternos(sinFiltro)).toHaveLength(1);
       expect(fetchFalso.mock.calls.length).toBe(2);
     });
 
     it('sin Retry-After: pausa de 60 s', async () => {
+      // Arrange: 429 sin encabezado
       const { adaptador, fetchFalso, avanzar } = escenario429();
       await causaDelFallo(adaptador.obtenerEventosExternos(sinFiltro));
 
+      // Act + Assert: a los 59,999 s sigue en pausa; a los 60 s consulta
       avanzar(59_999);
       expect(
         await causaDelFallo(adaptador.obtenerEventosExternos(sinFiltro)),
@@ -936,9 +1079,11 @@ describe('AdaptadorDeEventosExternos (T-11)', () => {
     });
 
     it('Retry-After inválido: pausa de 60 s', async () => {
+      // Arrange: encabezado que no es número ni fecha
       const { adaptador, avanzar } = escenario429({ 'Retry-After': 'pronto' });
       await causaDelFallo(adaptador.obtenerEventosExternos(sinFiltro));
 
+      // Act + Assert: se usa la pausa por defecto de 60 s
       avanzar(59_999);
       expect(
         await causaDelFallo(adaptador.obtenerEventosExternos(sinFiltro)),
@@ -948,10 +1093,12 @@ describe('AdaptadorDeEventosExternos (T-11)', () => {
     });
 
     it('Retry-After como fecha HTTP: pausa hasta esa fecha', async () => {
+      // Arrange: Retry-After con una fecha 300 s en el futuro
       const hasta = new Date(ahora.getTime() + 300_000).toUTCString();
       const { adaptador, avanzar } = escenario429({ 'Retry-After': hasta });
       await causaDelFallo(adaptador.obtenerEventosExternos(sinFiltro));
 
+      // Act + Assert: en pausa hasta esa fecha
       avanzar(299_999);
       expect(
         await causaDelFallo(adaptador.obtenerEventosExternos(sinFiltro)),
@@ -961,12 +1108,14 @@ describe('AdaptadorDeEventosExternos (T-11)', () => {
     });
 
     it('la pausa es del proveedor: otra ciudad también queda EN_PAUSA', async () => {
+      // Arrange: Cali recibe un 429
       const { adaptador, fetchFalso } = escenario429();
       await causaDelFallo(
         adaptador.obtenerEventosExternos({
           zonaGeografica: { ciudad: 'Cali' },
         }),
       );
+      // Act + Assert: Medellín no llama a SerpApi (la cuota es de la clave)
       expect(
         await causaDelFallo(
           adaptador.obtenerEventosExternos({
@@ -978,6 +1127,7 @@ describe('AdaptadorDeEventosExternos (T-11)', () => {
     });
 
     it('durante la pausa el caché sigue respondiendo (leerlo no llama a SerpApi)', async () => {
+      // Arrange: Bogotá queda en caché y Cali recibe un 429
       let ms = ahora.getTime();
       const respuestas = [
         respuestaJson(cuerpo), // Bogotá: llena el caché
@@ -998,11 +1148,13 @@ describe('AdaptadorDeEventosExternos (T-11)', () => {
       );
       ms += 1000;
 
+      // Act + Assert: Bogotá sale del caché aunque haya pausa
       expect(await adaptador.obtenerEventosExternos(bogota)).toHaveLength(1);
       expect(fetchFalso.mock.calls.length).toBe(2);
     });
 
     it('un 429 que llega en segundo plano (después del TIMEOUT) también activa la pausa', async () => {
+      // Arrange: SerpApi responde 429 después del límite de 2 s (30 ms en la prueba)
       const fetchFalso = jest.fn(
         async (_entrada: unknown, _init?: RequestInit) => {
           await esperar(60); // más que el plazo de respuesta de 30 ms
@@ -1011,11 +1163,13 @@ describe('AdaptadorDeEventosExternos (T-11)', () => {
       );
       const { adaptador } = crear(fetchFalso);
 
+      // Act + Assert: el usuario recibe TIMEOUT y el 429 llega en segundo plano
       expect(
         await causaDelFallo(adaptador.obtenerEventosExternos(sinFiltro)),
       ).toEqual([{ proveedor: 'SERPAPI', causa: 'TIMEOUT' }]);
       await esperar(80); // la petición termina en segundo plano con 429
 
+      // Act + Assert: la siguiente consulta ya está en pausa
       expect(
         await causaDelFallo(adaptador.obtenerEventosExternos(sinFiltro)),
       ).toEqual([{ proveedor: 'SERPAPI', causa: 'EN_PAUSA' }]);
@@ -1023,9 +1177,11 @@ describe('AdaptadorDeEventosExternos (T-11)', () => {
     });
 
     it('deja una advertencia con la duración, sin la API key ni la URL', async () => {
+      // Arrange + Act: 429 con Retry-After: 90
       const { adaptador, registrador } = escenario429({ 'Retry-After': '90' });
       await causaDelFallo(adaptador.obtenerEventosExternos(sinFiltro));
 
+      // Assert
       const advertencias = registrador.warn.mock.calls.map((c) => String(c[0]));
       const delPausa = advertencias.find((m) => m.includes('429'));
       expect(delPausa).toContain('90 s');
@@ -1062,54 +1218,67 @@ describe('AdaptadorDeEventosExternos (T-11)', () => {
     }
 
     it('une los eventos de las dos ciudades', async () => {
+      // Arrange: Medellín y Bello traen un evento cada una
       const { adaptador } = crear(
         fetchPorCiudad({ Medellín: [enMedellin], Bello: [enBello] }),
       );
+      // Act
       const titulos = (await adaptador.obtenerEventosExternos(antioquia))
         .map((e) => e.props.titulo)
         .sort();
+      // Assert
       expect(titulos).toEqual(['Concierto en Medellín', 'Feria en Bello']);
     });
 
     it('un evento que llega en las dos consultas aparece una sola vez', async () => {
+      // Arrange: el mismo evento llega en las dos ciudades
       const { adaptador } = crear(
         fetchPorCiudad({
           Medellín: [enMedellin],
           Bello: [enMedellin, enBello],
         }),
       );
+      // Act + Assert: sin duplicados
       expect(await adaptador.obtenerEventosExternos(antioquia)).toHaveLength(2);
     });
 
     it('si una ciudad falla, devuelve los eventos de la otra', async () => {
+      // Arrange: Bello responde 500
       const { adaptador } = crear(
         fetchPorCiudad({ Medellín: [enMedellin], Bello: null }),
       );
+      // Act
       const eventos = await adaptador.obtenerEventosExternos(antioquia);
+      // Assert
       expect(eventos.map((e) => e.props.titulo)).toEqual([
         'Concierto en Medellín',
       ]);
     });
 
     it('si fallan todas, lanza ErrorProveedorExterno', async () => {
+      // Arrange: las dos ciudades responden 500
       const { adaptador } = crear(
         fetchPorCiudad({ Medellín: null, Bello: null }),
       );
+      // Act + Assert (Exc. B en el servicio)
       expect(
         await causaDelFallo(adaptador.obtenerEventosExternos(antioquia)),
       ).toEqual([{ proveedor: 'SERPAPI', causa: 'HTTP' }]);
     });
 
     it('cada ciudad usa su caché: buscar luego "Medellín" no vuelve a llamar a SerpApi', async () => {
+      // Arrange
       const fetchFalso = fetchPorCiudad({
         Medellín: [enMedellin],
         Bello: [enBello],
       });
       const { adaptador } = crear(fetchFalso);
+      // Act: Antioquia (2 búsquedas) y luego Medellín
       await adaptador.obtenerEventosExternos(antioquia);
       await adaptador.obtenerEventosExternos({
         zonaGeografica: { ciudad: 'Medellín' },
       });
+      // Assert: Medellín sale del caché
       expect(fetchFalso.mock.calls.length).toBe(2);
     });
   });

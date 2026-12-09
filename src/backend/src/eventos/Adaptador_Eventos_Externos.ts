@@ -100,6 +100,9 @@ interface EntradaCache {
  * - Dos consultas simultáneas de la misma ciudad comparten una sola búsqueda.
  * - El caché guarda los eventos ya convertidos y SIN filtrar, así distintos presupuestos o
  *   zonas reutilizan la misma búsqueda. Está en memoria: se vacía si el servidor reinicia.
+ *   Una entrada vencida (24 h) no se borra: si la nueva petición falla, tarda más de 2 s o el
+ *   proveedor está en pausa, se devuelven esos eventos en lugar del error (T-16). Las entradas
+ *   solo salen por el tope de 100. Una búsqueda sin resultados también se guarda.
  * - Lanza ErrorProveedorExterno en lugar de devolver una lista vacía (D-06).
  * - Ante un 429 no reintenta (T-17): se pausa el tiempo de Retry-After, o 60 s si no viene.
  *   Durante la pausa no llama a SerpApi y lanza EN_PAUSA; el caché sigue respondiendo, porque
@@ -198,20 +201,30 @@ export class AdaptadorDeEventosExternos implements IProveedorEventosExternos {
     const clave = normalizar(consulta);
 
     const guardado = this.cache.get(clave);
-    if (guardado && guardado.expiraEn > this.reloj().getTime()) {
+    const ahora = this.reloj().getTime();
+    if (guardado && guardado.expiraEn > ahora) {
       return guardado.eventos;
     }
 
-    // T-17: en pausa por un 429 no se hace la llamada.
-    if (this.reloj().getTime() < this.pausadoHasta) {
-      throw new ErrorProveedorExterno([
-        { proveedor: 'SERPAPI', causa: 'EN_PAUSA' },
-      ]);
+    try {
+      // T-17: en pausa por un 429 no se hace la llamada.
+      if (ahora < this.pausadoHasta) {
+        throw new ErrorProveedorExterno([
+          { proveedor: 'SERPAPI', causa: 'EN_PAUSA' },
+        ]);
+      }
+      const peticion =
+        this.enVuelo.get(clave) ?? this.iniciarPeticion(clave, consulta);
+      return await this.esperarConLimite(peticion);
+    } catch (error) {
+      // T-16: una entrada vencida sirve de respaldo si SerpApi falla, tarda más de 2 s o está
+      // en pausa. Es mejor mostrar eventos de ayer que ninguno; si la petición sigue en segundo
+      // plano y termina bien, actualiza el caché.
+      if (guardado && error instanceof ErrorProveedorExterno) {
+        return guardado.eventos;
+      }
+      throw error;
     }
-
-    const peticion =
-      this.enVuelo.get(clave) ?? this.iniciarPeticion(clave, consulta);
-    return this.esperarConLimite(peticion);
   }
 
   /** Lanza la búsqueda y la deja registrada "en vuelo" para que otras consultas se enganchen. */
@@ -355,8 +368,8 @@ export class AdaptadorDeEventosExternos implements IProveedorEventosExternos {
       const mensaje = datos.error;
       if (typeof mensaje === 'string') {
         // SerpApi responde 200 con un campo "error" también para consultas sin resultados.
-        // PENDIENTE DE VERIFICAR el texto exacto con una búsqueda real sin resultados:
-        // si fuera otro, esa consulta lanzaría HTTP (falla "segura": avisa en vez de callar).
+        // Texto verificado con una búsqueda real ("Events in Inírida, Colombia", 9 dic 2026):
+        // "Google hasn't returned any results for this query." (events_results_state: "Fully empty").
         if (esSinResultados(mensaje)) return [];
         throw new FalloSerpApi('HTTP'); // p. ej. "Invalid API key"
       }
