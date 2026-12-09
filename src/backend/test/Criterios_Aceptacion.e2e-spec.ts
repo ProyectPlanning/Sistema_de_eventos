@@ -28,11 +28,21 @@ import { StubProveedorExterno } from './../src/eventos/stubs/Stub_Proveedor_Exte
  * que el repositorio real (C5) devolvería para esa consulta.
  */
 
+interface OpcionesApp {
+  modoRepositorio?: ModoStub;
+  modoProveedor?: ModoStub;
+  /** Hora "actual" del servicio; decide qué eventos siguen vigentes. */
+  reloj?: () => Date;
+}
+
 /** App real con las fuentes de datos reemplazadas por los dobles. */
 async function crearApp(
   locales: Evento[],
-  modoRepositorio: ModoStub = 'ok',
-  modoProveedor: ModoStub = 'ok',
+  {
+    modoRepositorio = 'ok',
+    modoProveedor = 'ok',
+    reloj = relojFijo('12:00'),
+  }: OpcionesApp = {},
 ): Promise<INestApplication<App>> {
   const modulo = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(DatabaseService)
@@ -46,7 +56,7 @@ async function crearApp(
         new ConsultadorEventos(
           new StubRepositorioEventos(modoRepositorio, locales),
           new StubProveedorExterno(modoProveedor, []),
-          relojFijo('12:00'),
+          reloj,
         ),
     })
     .compile();
@@ -125,8 +135,9 @@ describe('Criterios de aceptación de REQ-01 por HTTP (T-22)', () => {
   });
 
   it('AC.1.2: Medellín, $10.000, hoy 08:00–12:00 → lista vacía con ambas fuentes disponibles', async () => {
-    // Arrange: E5 (09:00–11:00) se solapa con el rango, pero cuesta $40.000
-    app = await crearApp([E5]);
+    // Arrange: a las 08:00 E5 (09:00–11:00) sigue vigente y se solapa con el rango;
+    // lo único que lo excluye es su precio ($40.000 > $10.000).
+    app = await crearApp([E5], { reloj: relojFijo('08:00') });
 
     // Act
     const respuesta = await request(app.getHttpServer())
@@ -167,8 +178,14 @@ describe('Criterios de aceptación de REQ-01 por HTTP (T-22)', () => {
     expect(respuesta.body.eventos[0].tarifaMinimaCop).toBe(0);
   });
 
-  it('AC.1.4: solo ciudad=Cali → los 15 eventos vigentes de Cali', async () => {
-    // Arrange
+  it('AC.1.4: solo ciudad=Cali → la zona llega al repositorio y salen los 15 eventos de Cali', async () => {
+    // Arrange: el stub no filtra por zona (eso lo hace C5 en SQL, probado en
+    // Repositorio_Eventos_Postgres.bd.spec.ts). Aquí se verifica que la ciudad
+    // de la URL le llega al repositorio, sin presupuesto.
+    const buscarPorCriterios = jest.spyOn(
+      StubRepositorioEventos.prototype,
+      'buscarPorCriterios',
+    );
     app = await crearApp(crearEventosDeCali());
 
     // Act
@@ -177,11 +194,12 @@ describe('Criterios de aceptación de REQ-01 por HTTP (T-22)', () => {
       .query({ ciudad: 'Cali' });
 
     // Assert
+    expect(buscarPorCriterios).toHaveBeenCalledWith(
+      { ciudad: 'Cali' },
+      undefined,
+    );
     expect(respuesta.status).toBe(200);
     expect(respuesta.body.eventos).toHaveLength(15);
-    for (const evento of respuesta.body.eventos) {
-      expect(evento.ciudad).toBe('Cali');
-    }
   });
 
   it('AC.1.5: sin filtros y Math.random fijo en 0 → E3, E4, E1 (orden aleatorio reproducible)', async () => {
@@ -260,7 +278,10 @@ describe('Criterios de aceptación de REQ-01 por HTTP (T-22)', () => {
 
   it('Exc. D: fallan el repositorio y el proveedor externo → 503 SERVICIO_NO_DISPONIBLE', async () => {
     // Arrange
-    app = await crearApp(bogota, 'falla', 'falla');
+    app = await crearApp(bogota, {
+      modoRepositorio: 'falla',
+      modoProveedor: 'falla',
+    });
 
     // Act
     const respuesta = await request(app.getHttpServer()).get('/api/eventos');
