@@ -47,7 +47,7 @@ type Estado =
 /** Pantalla de búsqueda (T-03): filtros y tarjetas con los eventos. */
 export default function PaginaBusqueda() {
   const [pais, setPais] = useState(PAISES[0]);
-  / // Colombia viene elegido desde el inicio. "Todos los países" se usa para buscar sin ningún filtro (escenario 5 de REQ-01).
+  // Colombia viene elegido desde el inicio. "Todos los países" se usa para buscar sin ningún filtro (escenario 5 de REQ-01).
   const [departamento, setDepartamento] = useState('');
   const [ciudad, setCiudad] = useState('');
   const [presupuesto, setPresupuesto] = useState('');
