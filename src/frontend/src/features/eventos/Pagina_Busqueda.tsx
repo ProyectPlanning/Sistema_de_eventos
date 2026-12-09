@@ -46,8 +46,8 @@ type Estado =
 
 /** Pantalla de búsqueda (T-03): filtros y tarjetas con los eventos. */
 export default function PaginaBusqueda() {
-  const [pais, setPais] = useState('');
-  // País empieza vacío ("Todos los países") para poder buscar sin ningún filtro (escenario 5 de REQ-01), Colombia es la única opción que se puede elegir.
+  const [pais, setPais] = useState(PAISES[0]);
+  / // Colombia viene elegido desde el inicio. "Todos los países" se usa para buscar sin ningún filtro (escenario 5 de REQ-01).
   const [departamento, setDepartamento] = useState('');
   const [ciudad, setCiudad] = useState('');
   const [presupuesto, setPresupuesto] = useState('');
@@ -113,7 +113,7 @@ export default function PaginaBusqueda() {
       <form onSubmit={enviar} className="busqueda-formulario">
         <label>
           País
-          {/* La opción vacía es la que deja buscar sin país, sin ningún filtro la consulta es abierta (BR-03). */}
+          {/* La opción vacía es la que deja buscar sin país, se elige con "Todos los países", sin ningún filtro la consulta es abierta (BR-03). */}
           <select value={pais} onChange={(e) => setPais(e.target.value)}>
             <option value="">Todos los países</option>
             {PAISES.map((nombre) => (
