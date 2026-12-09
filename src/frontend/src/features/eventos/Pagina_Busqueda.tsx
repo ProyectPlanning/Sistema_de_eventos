@@ -7,13 +7,18 @@ import type {
   ResultadoConsultaDTO,
 } from '../../api/Eventos_Api';
 import {
+  fechaHoraAIso,
+  finNoPosteriorAlInicio,
   formatearPresupuestoEscrito,
   presupuestoSinSeparadores,
 } from './Formato_Evento';
+import CampoFechaHora from './Campo_Fecha_Hora';
 import CampoSugerencias from './Campo_Sugerencias';
 import {
+  avisoFinNoPosterior,
   erroresSinCasilla,
   etiquetaDeCampo,
+  mensajesDeHorario,
   mensajesPorCampo,
   sugerenciaDeAjuste,
 } from './Mensajes_Busqueda';
@@ -41,22 +46,31 @@ type Estado =
 
 /** Pantalla de búsqueda (T-03): filtros y tarjetas con los eventos. */
 export default function PaginaBusqueda() {
-  const [pais, setPais] = useState(PAISES[0]);
-  // Colombia viene elegido desde el inicio porque es la única opción por ahora.
+  const [pais, setPais] = useState('');
+  // País empieza vacío ("Todos los países") para poder buscar sin ningún filtro (escenario 5 de REQ-01), Colombia es la única opción que se puede elegir.
   const [departamento, setDepartamento] = useState('');
   const [ciudad, setCiudad] = useState('');
   const [presupuesto, setPresupuesto] = useState('');
+  const [horarioInicio, setHorarioInicio] = useState('');
+  const [horarioFin, setHorarioFin] = useState('');
+  // Aquí se guarda lo que entrega la casilla (AAAA-MM-DDTHH:mm), el ISO con -05:00 se arma al enviar.
   const [estado, setEstado] = useState<Estado>({ tipo: 'INICIAL' });
   const idPresupuesto = useId();
 
   const errores = estado.tipo === 'FILTRO_INVALIDO' ? estado.errores : [];
   const mensajes = mensajesPorCampo(errores);
   const erroresGenerales = erroresSinCasilla(errores);
+  const erroresHorario = mensajesDeHorario(mensajes, horarioInicio, horarioFin);
+  const finAntesDelInicio = finNoPosteriorAlInicio(horarioInicio, horarioFin);
+  // El aviso es solo visual y no bloquea el envío, así la excepción a (fin ≤ inicio) también se puede ver con la respuesta real del backend.
 
   /** Cuando el usuario vuelve a escribir un campo con error, quita el error y devuelve el texto que tenía la casilla. */
-  function quitarError(campo: string) {
+  function quitarError(...campos: string[]) {
+    // Recibe varios campos porque rangoHorario afecta a las dos casillas de horario, se quitan juntos porque dos setEstado seguidos se pisarían.
     if (estado.tipo !== 'FILTRO_INVALIDO') return;
-    const restantes = estado.errores.filter((error) => error.campo !== campo);
+    const restantes = estado.errores.filter(
+      (error) => !campos.includes(error.campo),
+    );
     setEstado(
       restantes.length > 0
         ? { tipo: 'FILTRO_INVALIDO', errores: restantes }
@@ -76,6 +90,9 @@ export default function PaginaBusqueda() {
       ciudad: nombreOficial(ciudadesSugeridas(departamento), ciudad),
       presupuestoMaximo: presupuestoSinSeparadores(presupuesto),
       // Sin separadores de 3 dígitos (D-11).
+      horarioInicio: fechaHoraAIso(horarioInicio),
+      horarioFin: fechaHoraAIso(horarioFin),
+      // Los dos son opcionales, vacíos no viajan en la query (D-10).
     };
 
     const respuesta = await buscarEventos(filtros);
@@ -96,7 +113,9 @@ export default function PaginaBusqueda() {
       <form onSubmit={enviar} className="busqueda-formulario">
         <label>
           País
+          {/* La opción vacía es la que deja buscar sin país, sin ningún filtro la consulta es abierta (BR-03). */}
           <select value={pais} onChange={(e) => setPais(e.target.value)}>
+            <option value="">Todos los países</option>
             {PAISES.map((nombre) => (
               <option key={nombre} value={nombre}>
                 {nombre}
@@ -153,6 +172,26 @@ export default function PaginaBusqueda() {
             }
           />
         </div>
+        {/* Horario (T-20): dos casillas de fecha y hora de Bogotá; si solo se llena una, el backend responde "rango incompleto" y el error sale en la casilla que falta. */}
+        <CampoFechaHora
+          etiqueta="Inicio del horario"
+          valor={horarioInicio}
+          alCambiar={(texto) => {
+            setHorarioInicio(texto);
+            quitarError('horarioInicio', 'rangoHorario');
+          }}
+          error={erroresHorario.inicio}
+        />
+        <CampoFechaHora
+          etiqueta="Fin del horario"
+          valor={horarioFin}
+          alCambiar={(texto) => {
+            setHorarioFin(texto);
+            quitarError('horarioFin', 'rangoHorario');
+          }}
+          error={finAntesDelInicio ? avisoFinNoPosterior : erroresHorario.fin}
+        />
+        {/* El aviso local gana sobre el mensaje del 400 porque dice lo mismo pero con la pista del día siguiente. */}
         <button type="submit" disabled={estado.tipo === 'CARGANDO'}>
           {estado.tipo === 'CARGANDO' ? 'Buscando...' : 'Buscar'}
         </button>

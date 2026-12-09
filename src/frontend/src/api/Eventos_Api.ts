@@ -48,7 +48,10 @@ export interface FiltrosBusqueda {
   departamento: string;
   ciudad: string;
   presupuestoMaximo: string;
+  horarioInicio: string;
+  horarioFin: string;
 }
+// ISO 8601 con -05:00 (lo arma fechaHoraAIso), o vacío si no se eligió.
 
 /** Resultado de la búsqueda en pantalla: OK, FILTRO_INVALIDO (400) o NO_DISPONIBLE. */
 export type RespuestaBusqueda =

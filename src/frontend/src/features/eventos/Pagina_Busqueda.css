@@ -80,6 +80,12 @@
   color: var(--error);
 }
 
+/* Las casillas de fecha y hora traen un ancho propio, aquí se ajustan a la columna como las demás para no desbordar en pantallas pequeñas. */
+.busqueda-formulario input[type='datetime-local'] {
+  width: 100%;
+  box-sizing: border-box;
+}
+
 /* Borde y sombra de 1px (no un borde más grueso) para que el campo no cambie de tamaño al marcarse. */
 .busqueda-formulario input[aria-invalid='true'] {
   border-color: var(--error);
