@@ -1,10 +1,3 @@
-jest.mock('@nestjs/common', () => ({
-  Logger: jest.fn().mockImplementation(() => ({
-    warn: jest.fn(),
-    error: jest.fn(),
-    log: jest.fn(),
-  })),
-}));
 import type { FiltroEventosDTO } from './Eventos_Dto';
 import { ErrorProveedorExterno } from './Eventos_Errores';
 import {
@@ -102,7 +95,7 @@ describe('AdaptadorDeEventosExternos (T-11)', () => {
       expect(props.titulo).toBe('Sandunguera Salsa Nights');
       expect(props.descripcion).toBe('Social salsa dancing');
       expect(props.pais).toBe('Colombia');
-      expect(props.departamento).toBe('');
+      expect(props.departamento).toBe('Bogotá D.C.');
       expect(props.ciudad).toBe('Bogotá');
       expect(props.direccion).toBe('Sandunguera The temple of classical salsa');
       expect(props.capacidadMaxima).toBeNull();
@@ -367,12 +360,88 @@ describe('AdaptadorDeEventosExternos (T-11)', () => {
       expect(fetchFalso.mock.calls.length).toBe(1);
     });
 
-    it('zona: con departamento no hay coincidencias (la fuente no lo informa)', async () => {
+    it('departamento: se asigna según la ciudad (misma tabla del frontend)', async () => {
+      const { adaptador } = crear(
+        fetchQueDevuelve({
+          events_results: [
+            crudo({ title: 'Bogotá' }),
+            crudo({
+              title: 'Medellín',
+              address: ['Parques del Río', 'MEDELLIN, Colombia'],
+            }),
+            crudo({
+              title: 'Bello',
+              address: ['Kings Rock Pub', 'Bello, Colombia'],
+            }),
+            crudo({ title: 'Cali', address: ['Teatro', 'Cali, Colombia'] }),
+            crudo({
+              title: 'Desconocida',
+              address: ['Plaza', 'Pueblo Inventado, Colombia'],
+            }),
+          ],
+        }),
+      );
+      const departamentos = (
+        await adaptador.obtenerEventosExternos(sinFiltro)
+      ).map((e) => [e.props.titulo, e.props.departamento]);
+      expect(departamentos).toEqual([
+        ['Bogotá', 'Bogotá D.C.'],
+        ['Medellín', 'Antioquia'],
+        ['Bello', 'Antioquia'],
+        ['Cali', 'Valle del Cauca'],
+        ['Desconocida', ''],
+      ]);
+    });
+
+    it('zona: el filtro por departamento encuentra los eventos de sus ciudades', async () => {
       const { adaptador } = crear(fetchQueDevuelve(cuerpo));
-      const eventos = await adaptador.obtenerEventosExternos({
+      const bogota = await adaptador.obtenerEventosExternos({
+        zonaGeografica: { departamento: 'Bogotá D.C.' },
+      });
+      expect(bogota.map((e) => e.props.titulo)).toEqual([
+        'Bogotá sin precio',
+        'Bogotá con precio',
+      ]);
+      const antioquia = await adaptador.obtenerEventosExternos({
+        zonaGeografica: { departamento: ' antioquia ' },
+      });
+      expect(antioquia.map((e) => e.props.titulo)).toEqual(['Medellín']);
+      const otro = await adaptador.obtenerEventosExternos({
         zonaGeografica: { departamento: 'Cundinamarca' },
       });
-      expect(eventos).toHaveLength(0);
+      expect(otro).toHaveLength(0);
+    });
+
+    it('zona: departamento y ciudad juntos deben coincidir los dos', async () => {
+      const { adaptador } = crear(fetchQueDevuelve(cuerpo));
+      const coinciden = await adaptador.obtenerEventosExternos({
+        zonaGeografica: { departamento: 'Antioquia', ciudad: 'Medellín' },
+      });
+      expect(coinciden).toHaveLength(1);
+      const noCoinciden = await adaptador.obtenerEventosExternos({
+        zonaGeografica: { departamento: 'Antioquia', ciudad: 'Bogotá' },
+      });
+      expect(noCoinciden).toHaveLength(0);
+    });
+
+    it('zona: una ciudad fuera de la tabla no coincide cuando se filtra por departamento', async () => {
+      const { adaptador } = crear(
+        fetchQueDevuelve({
+          events_results: [
+            crudo({ address: ['Plaza', 'Pueblo Inventado, Colombia'] }),
+          ],
+        }),
+      );
+      expect(
+        await adaptador.obtenerEventosExternos({
+          zonaGeografica: { departamento: 'Antioquia' },
+        }),
+      ).toHaveLength(0);
+      expect(
+        await adaptador.obtenerEventosExternos({
+          zonaGeografica: { ciudad: 'Pueblo Inventado' },
+        }),
+      ).toHaveLength(1);
     });
 
     it('presupuesto: incluye los de precio ≤ presupuesto y excluye los sin precio (OQ-01)', async () => {
@@ -431,7 +500,7 @@ describe('AdaptadorDeEventosExternos (T-11)', () => {
   });
 
   describe('la petición a SerpApi', () => {
-    it('envía la consulta con engine, q, gl=co, hl=en y la clave', async () => {
+    it('envía la consulta (en inglés) con engine, q, gl=co, hl=en y la clave', async () => {
       const fetchFalso = fetchQueDevuelve({ events_results: [] });
       const { adaptador } = crear(fetchFalso);
 
@@ -442,19 +511,39 @@ describe('AdaptadorDeEventosExternos (T-11)', () => {
       const url = new URL(String(fetchFalso.mock.calls[0][0]));
       expect(url.origin + url.pathname).toBe('https://serpapi.com/search');
       expect(url.searchParams.get('engine')).toBe('google_events');
-      expect(url.searchParams.get('q')).toBe('Eventos en Cali, Colombia');
+      expect(url.searchParams.get('q')).toBe('Events in Cali, Colombia');
       expect(url.searchParams.get('gl')).toBe('co');
       expect(url.searchParams.get('hl')).toBe('en');
       expect(url.searchParams.get('api_key')).toBe('clave-de-prueba');
       expect(fetchFalso.mock.calls[0][1]?.signal).toBeDefined();
     });
 
-    it('sin ciudad en el filtro consulta "Eventos en Colombia"', async () => {
+    it('sin ciudad pero con departamento consulta "Events in {departamento}, Colombia"', async () => {
+      const fetchFalso = fetchQueDevuelve({ events_results: [] });
+      const { adaptador } = crear(fetchFalso);
+      await adaptador.obtenerEventosExternos({
+        zonaGeografica: { departamento: 'Antioquia' },
+      });
+      const url = new URL(String(fetchFalso.mock.calls[0][0]));
+      expect(url.searchParams.get('q')).toBe('Events in Antioquia, Colombia');
+    });
+
+    it('con ciudad y departamento, la consulta usa la ciudad', async () => {
+      const fetchFalso = fetchQueDevuelve({ events_results: [] });
+      const { adaptador } = crear(fetchFalso);
+      await adaptador.obtenerEventosExternos({
+        zonaGeografica: { departamento: 'Antioquia', ciudad: 'Medellín' },
+      });
+      const url = new URL(String(fetchFalso.mock.calls[0][0]));
+      expect(url.searchParams.get('q')).toBe('Events in Medellín, Colombia');
+    });
+
+    it('sin ciudad en el filtro consulta "Events in Colombia"', async () => {
       const fetchFalso = fetchQueDevuelve({ events_results: [] });
       const { adaptador } = crear(fetchFalso);
       await adaptador.obtenerEventosExternos(sinFiltro);
       const url = new URL(String(fetchFalso.mock.calls[0][0]));
-      expect(url.searchParams.get('q')).toBe('Eventos en Colombia');
+      expect(url.searchParams.get('q')).toBe('Events in Colombia');
     });
 
     it('una respuesta sin resultados no es un fallo: devuelve []', async () => {
