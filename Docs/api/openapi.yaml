@@ -1,0 +1,343 @@
+openapi: 3.0.3
+info:
+  title: Sistema de eventos — Búsqueda y filtrado (REQ-01)
+  version: 1.0.0
+  description: |
+    Contrato C1 (decisión D-15). Un solo endpoint de consulta, **sin autenticación**:
+    REQ-01 es una consulta pública (el registro y el inicio de sesión son de REQ-13).
+
+    - Requisito: `Docs/Requirements/REQ-01.md`
+    - Criterios de aceptación: `Docs/Criterios de aceptacion/Criterios_De_Aceptacion.md`
+    - Proveedor de eventos externos: `Docs/ADRs/ADR-0008_Proveedor_De_Eventos_Externos_SerpApi.md`
+
+    Los ejemplos de 400 y 503 son respuestas reales del backend. El de éxito usa los eventos
+    E1 y E3 de la semilla (`src/db/02_Semilla.sql`); sus fechas cambian cada día porque la
+    semilla usa fechas relativas a hoy.
+servers:
+  - url: http://localhost:8080
+    description: Local con docker compose (nginx reenvía /api al backend)
+security: [] # sin autenticación: REQ-01 es una consulta pública
+tags:
+  - name: Eventos
+    description: Búsqueda y filtrado de eventos (REQ-01, contrato C1)
+  - name: Diagnóstico
+    description: Estado del backend y de la base de datos
+paths:
+  /api/eventos:
+    get:
+      tags: [Eventos]
+      operationId: consultarEventos
+      summary: Consultar y filtrar eventos (locales y externos)
+      description: |
+        Todos los parámetros son **opcionales**. Se les quitan los espacios de los extremos y un
+        parámetro vacío cuenta como ausente (D-10). Los parámetros desconocidos se ignoran.
+
+        **Orden:** sin ningún filtro, aleatorio (BR-03). Con algún filtro, por `tarifaMinimaCop`
+        ascendente, los eventos sin precio al final y desempate por título.
+
+        **Reglas que aplica el servicio a todos los eventos (locales y externos):**
+        - BR-01: solo eventos con al menos 1 cupo (o sin aforo limitado).
+        - BR-02: con presupuesto, alguna tarifa vigente ≤ presupuesto. Un evento sin precio se
+          excluye cuando hay presupuesto (OQ-01).
+        - Solo eventos vigentes (que no han terminado).
+        - Con rango horario, el horario del evento debe solaparse con el rango (D-08); tocarse
+          en el borde no cuenta.
+
+        **Zona:** se compara sin distinguir mayúsculas ni tildes. Los eventos externos solo
+        informan la ciudad; su departamento se deduce de una tabla de ciudades principales.
+      parameters:
+        - name: pais
+          in: query
+          required: false
+          schema: { type: string }
+          example: Colombia
+        - name: departamento
+          in: query
+          required: false
+          description: Nombre como en el selector del frontend (p. ej. "Bogotá D.C.", "Valle del Cauca").
+          schema: { type: string }
+          example: Bogotá D.C.
+        - name: ciudad
+          in: query
+          required: false
+          description: Enviarlo una sola vez; si se repite (`ciudad=a&ciudad=b`) responde 400.
+          schema: { type: string }
+          example: Bogotá
+        - name: presupuestoMaximo
+          in: query
+          required: false
+          description: |
+            Pesos COP, **sin separadores de miles** (`50.000` se rechaza) y con hasta 2 decimales.
+            Debe ser ≥ 0: el formato admite el signo negativo para que el servicio responda
+            "no puede ser negativo" (Exc. A).
+          schema:
+            type: string
+            pattern: '^-?\d+(\.\d{1,2})?$'
+          example: '50000'
+        - name: horarioInicio
+          in: query
+          required: false
+          description: |
+            Fecha y hora ISO 8601 **con zona** (D-07), p. ej. `-05:00` o `Z`. Si se envía, también
+            debe enviarse `horarioFin`. En la URL, el `+` de una zona positiva va como `%2B`.
+          schema: { type: string, format: date-time }
+          example: '2026-12-10T18:00:00-05:00'
+        - name: horarioFin
+          in: query
+          required: false
+          description: ISO 8601 con zona. Debe ser posterior a `horarioInicio`.
+          schema: { type: string, format: date-time }
+          example: '2026-12-10T22:00:00-05:00'
+      responses:
+        '200':
+          description: |
+            La consulta se resolvió. La lista puede venir vacía (sin coincidencias) y una de las
+            dos fuentes puede haber fallado: las banderas lo indican. Un 200 con lista vacía no es
+            un error: la consulta funcionó y no hubo coincidencias (AC.1.2).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ResultadoConsulta' }
+              examples:
+                exito:
+                  summary: 'AC.1.1 — Bogotá, $50.000, hoy 18:00–22:00 → E3 y E1'
+                  value:
+                    eventos:
+                      - id: LOCAL-3
+                        origen: LOCAL
+                        titulo: Feria Libro
+                        descripcion: Feria de editoriales independientes.
+                        pais: Colombia
+                        departamento: Bogotá D.C.
+                        ciudad: Bogotá
+                        direccion: Biblioteca Virgilio Barco
+                        horario:
+                          tipo: RANGO
+                          inicio: '2026-12-10T18:00:00-05:00'
+                          fin: '2026-12-10T22:00:00-05:00'
+                        tarifaMinimaCop: 0
+                        urlOficial: null
+                      - id: LOCAL-1
+                        origen: LOCAL
+                        titulo: Concierto Parque
+                        descripcion: Concierto al aire libre con bandas locales.
+                        pais: Colombia
+                        departamento: Bogotá D.C.
+                        ciudad: Bogotá
+                        direccion: Parque Simón Bolívar
+                        horario:
+                          tipo: RANGO
+                          inicio: '2026-12-10T19:00:00-05:00'
+                          fin: '2026-12-10T21:00:00-05:00'
+                        tarifaMinimaCop: 20000
+                        urlOficial: null
+                    localesDisponibles: true
+                    externosDisponibles: true
+                sinCoincidencias:
+                  summary: 'AC.1.2 — Medellín, $10.000 → lista vacía'
+                  value:
+                    eventos: []
+                    localesDisponibles: true
+                    externosDisponibles: true
+                externosCaidos:
+                  summary: 'Exc. B — SerpApi no respondió a tiempo; solo eventos locales'
+                  value:
+                    eventos: []
+                    localesDisponibles: true
+                    externosDisponibles: false
+        '400':
+          description: |
+            Filtro inválido (Exc. A). Un error por campo. El controlador revisa tipos y formato;
+            si pasan, el servicio revisa la coherencia y junta todos sus errores. En ambos casos
+            el cuerpo es el mismo (D-18). Con `rangoHorario`, el frontend resalta los dos campos
+            de horario.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FiltroInvalido' }
+              examples:
+                presupuestoNegativo:
+                  summary: 'Rechazo del flujo (Exc. A): presupuestoMaximo=-1'
+                  value:
+                    codigo: FILTRO_INVALIDO
+                    errores:
+                      - campo: presupuestoMaximo
+                        motivo: no puede ser negativo
+                presupuestoNoNumerico:
+                  summary: 'presupuestoMaximo=abc o 50.000'
+                  value:
+                    codigo: FILTRO_INVALIDO
+                    errores:
+                      - campo: presupuestoMaximo
+                        motivo: debe ser un número sin separadores
+                horarioSinZona:
+                  summary: 'horarioInicio=2026-12-10T18:00:00 (sin zona)'
+                  value:
+                    codigo: FILTRO_INVALIDO
+                    errores:
+                      - campo: horarioInicio
+                        motivo: debe ser fecha y hora ISO 8601 con zona
+                rangoIncompleto:
+                  summary: 'Solo horarioInicio'
+                  value:
+                    codigo: FILTRO_INVALIDO
+                    errores:
+                      - campo: rangoHorario
+                        motivo: rango incompleto
+                rangoInvertido:
+                  summary: 'horarioFin anterior a horarioInicio'
+                  value:
+                    codigo: FILTRO_INVALIDO
+                    errores:
+                      - campo: rangoHorario
+                        motivo: el fin debe ser posterior al inicio
+                parametroRepetido:
+                  summary: 'ciudad=a&ciudad=b'
+                  value:
+                    codigo: FILTRO_INVALIDO
+                    errores:
+                      - campo: ciudad
+                        motivo: debe ser texto
+        '503':
+          description: |
+            Ninguna fuente respondió: la base de datos y SerpApi fallaron (Exc. D). El frontend
+            muestra "La búsqueda no está disponible" y **nunca** "sin coincidencias".
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ServicioNoDisponible' }
+              example:
+                codigo: SERVICIO_NO_DISPONIBLE
+                mensaje: La búsqueda no está disponible por el momento. Intenta más tarde.
+  /api/health:
+    get:
+      tags: [Diagnóstico]
+      operationId: diagnostico
+      summary: Diagnóstico del backend y la conexión a la base de datos
+      description: No forma parte del flujo de REQ-01; sirve para comprobar el despliegue.
+      responses:
+        '200':
+          description: El backend responde y la base de datos acepta consultas.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [backend, database, version]
+                properties:
+                  backend: { type: string, enum: [ok] }
+                  database: { type: string, enum: [ok] }
+                  version: { type: string, description: Versión de PostgreSQL }
+              example:
+                backend: ok
+                database: ok
+                version: 'PostgreSQL 16.4 (...)'
+        '503':
+          description: El backend responde, pero la base de datos no.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [backend, database, detail]
+                properties:
+                  backend: { type: string, enum: [ok] }
+                  database: { type: string, enum: [error] }
+                  detail: { type: string, description: Mensaje del error de conexión }
+              example:
+                backend: ok
+                database: error
+                detail: connect ECONNREFUSED 127.0.0.1:5432
+components:
+  schemas:
+    ResultadoConsulta:
+      type: object
+      required: [eventos, localesDisponibles, externosDisponibles]
+      properties:
+        eventos:
+          type: array
+          items: { $ref: '#/components/schemas/Evento' }
+        localesDisponibles:
+          type: boolean
+          description: false = la base de datos local falló (Exc. C); la lista trae solo externos.
+        externosDisponibles:
+          type: boolean
+          description: false = SerpApi falló o no respondió en 2 s (Exc. B); la lista trae solo locales.
+    Evento:
+      type: object
+      required: [id, origen, titulo, descripcion, pais, departamento, ciudad, direccion, horario, tarifaMinimaCop, urlOficial]
+      properties:
+        id:
+          type: string
+          description: Prefijo según la fuente, para que no choquen ids locales y externos.
+          example: LOCAL-3
+        origen:
+          type: string
+          enum: [LOCAL, EXTERNO]
+          description: EXTERNO = información de Google Events, no verificada por el sistema.
+        titulo: { type: string }
+        descripcion: { type: string }
+        pais: { type: string }
+        departamento:
+          type: string
+          description: En externos se deduce de la ciudad; vacío si la ciudad no está en la tabla.
+        ciudad: { type: string }
+        direccion: { type: string, nullable: true }
+        horario:
+          oneOf:
+            - { $ref: '#/components/schemas/HorarioRango' }
+            - { $ref: '#/components/schemas/HorarioRecurrente' }
+          discriminator:
+            propertyName: tipo
+            mapping:
+              RANGO: '#/components/schemas/HorarioRango'
+              RECURRENTE: '#/components/schemas/HorarioRecurrente'
+        tarifaMinimaCop:
+          type: number
+          nullable: true
+          description: |
+            Menor tarifa vigente en pesos COP (no centavos). 0 = gratis. null = "Precio no
+            disponible" (D-16). En externos es un valor aproximado convertido de USD.
+        urlOficial:
+          type: string
+          nullable: true
+          description: En externos, enlace de boletas de terceros si Google lo informa.
+    HorarioRango:
+      type: object
+      description: Un periodo continuo. En externos sin hora de fin se asumen 2 h (o el día completo).
+      required: [tipo, inicio, fin]
+      properties:
+        tipo: { type: string, enum: [RANGO] }
+        inicio: { type: string, format: date-time, example: '2026-12-10T18:00:00-05:00' }
+        fin: { type: string, format: date-time, example: '2026-12-10T22:00:00-05:00' }
+    HorarioRecurrente:
+      type: object
+      description: Se repite los días indicados hasta fechaLimite (hora de Bogotá). Si horaFin < horaInicio, termina al día siguiente.
+      required: [tipo, diasSemana, horaInicio, horaFin, fechaLimite]
+      properties:
+        tipo: { type: string, enum: [RECURRENTE] }
+        diasSemana:
+          type: array
+          items:
+            type: string
+            enum: [LUNES, MARTES, MIERCOLES, JUEVES, VIERNES, SABADO, DOMINGO]
+        horaInicio: { type: string, pattern: '^\d{2}:\d{2}$', example: '19:00' }
+        horaFin: { type: string, pattern: '^\d{2}:\d{2}$', example: '21:00' }
+        fechaLimite: { type: string, format: date, example: '2026-12-31' }
+    FiltroInvalido:
+      type: object
+      required: [codigo, errores]
+      properties:
+        codigo: { type: string, enum: [FILTRO_INVALIDO] }
+        errores:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [campo, motivo]
+            properties:
+              campo:
+                type: string
+                enum: [pais, departamento, ciudad, presupuestoMaximo, horarioInicio, horarioFin, rangoHorario]
+              motivo: { type: string }
+    ServicioNoDisponible:
+      type: object
+      required: [codigo, mensaje]
+      properties:
+        codigo: { type: string, enum: [SERVICIO_NO_DISPONIBLE] }
+        mensaje: { type: string }
