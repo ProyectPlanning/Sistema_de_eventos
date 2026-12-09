@@ -28,6 +28,8 @@ const offsetBogotaMs = 5 * msHora;
 const duracionConHoraMs = 2 * msHora;
 /** Una fecha sin año que ya pasó hace más de esto se interpreta en el año siguiente. */
 const margenFechaPasadaMs = 30 * msDia;
+/** Pausa tras un 429 cuando SerpApi no envía Retry-After o lo envía inválido (T-17). */
+const pausaPorDefectoMs = 60_000;
 
 const mesesPorAbreviatura: Readonly<Record<string, number>> = {
   jan: 1,
@@ -96,7 +98,9 @@ interface EntradaCache {
  * - El caché guarda los eventos ya convertidos y SIN filtrar, así distintos presupuestos o
  *   zonas reutilizan la misma búsqueda. Está en memoria: se vacía si el servidor reinicia.
  * - Lanza ErrorProveedorExterno en lugar de devolver una lista vacía (D-06).
- * - No reintenta ni se pausa ante un 429: eso es T-17.
+ * - Ante un 429 no reintenta (T-17): se pausa el tiempo de Retry-After, o 60 s si no viene.
+ *   Durante la pausa no llama a SerpApi y lanza EN_PAUSA; el caché sigue respondiendo, porque
+ *   leerlo no hace ninguna llamada.
  *
  * Nota para T-12: no lleva @Injectable() porque recibe un objeto de opciones opcional;
  * regístralo con `useFactory: () => new AdaptadorDeEventosExternos()`.
@@ -113,6 +117,8 @@ export class AdaptadorDeEventosExternos implements IProveedorEventosExternos {
 
   private readonly cache = new Map<string, EntradaCache>();
   private readonly enVuelo = new Map<string, Promise<Evento[]>>();
+  /** Hasta cuándo (ms) no se llama a SerpApi tras un 429. Es del proveedor, no de una ciudad: la cuota es de la API key. */
+  private pausadoHasta = 0;
 
   constructor(opciones: OpcionesAdaptadorEventosExternos = {}) {
     this.fetchImpl =
@@ -157,6 +163,13 @@ export class AdaptadorDeEventosExternos implements IProveedorEventosExternos {
     const guardado = this.cache.get(clave);
     if (guardado && guardado.expiraEn > this.reloj().getTime()) {
       return guardado.eventos;
+    }
+
+    // T-17: en pausa por un 429 no se hace la llamada.
+    if (this.reloj().getTime() < this.pausadoHasta) {
+      throw new ErrorProveedorExterno([
+        { proveedor: 'SERPAPI', causa: 'EN_PAUSA' },
+      ]);
     }
 
     const peticion =
@@ -237,6 +250,16 @@ export class AdaptadorDeEventosExternos implements IProveedorEventosExternos {
     }
   }
 
+  private pausarPor429(retryAfter: string | null): void {
+    const ahora = this.reloj().getTime();
+    const pausaMs = calcularPausaMs(retryAfter, ahora);
+    this.pausadoHasta = ahora + pausaMs;
+    // Sin URL ni cuerpo: la URL lleva la API key.
+    this.registrador.warn(
+      `SerpApi respondió 429 (límite de cuota). No se reintenta; se pausa ${Math.ceil(pausaMs / 1000)} s, hasta ${new Date(this.pausadoHasta).toISOString()}`,
+    );
+  }
+
   // ───────────── petición HTTP ─────────────
 
   private async pedirYConvertir(consulta: string): Promise<Evento[]> {
@@ -265,8 +288,12 @@ export class AdaptadorDeEventosExternos implements IProveedorEventosExternos {
       throw new FalloSerpApi(esAborto(error) ? 'TIMEOUT' : 'RED');
     }
 
-    // 429: solo se clasifica. La pausa con Retry-After y el estado EN_PAUSA son de T-17.
-    if (respuesta.status === 429) throw new FalloSerpApi('LIMITE_CUOTA');
+    // 429 (T-17): no se reintenta; se pausa el proveedor. Ocurre también si la petición ya
+    // estaba en segundo plano, así que la pausa protege a las consultas siguientes.
+    if (respuesta.status === 429) {
+      this.pausarPor429(respuesta.headers.get('retry-after'));
+      throw new FalloSerpApi('LIMITE_CUOTA');
+    }
     if (!respuesta.ok) throw new FalloSerpApi('HTTP');
 
     let cuerpo: unknown;
@@ -542,6 +569,18 @@ function leerTasaUsdCop(
 ): number | undefined {
   const tasa = Number(entorno.TASA_USD_COP);
   return Number.isFinite(tasa) && tasa > 0 ? tasa : undefined;
+}
+
+/**
+ * Retry-After admite segundos ("120") o una fecha HTTP ("Wed, 09 Dec 2026 05:00:00 GMT").
+ * Si falta, es inválido o la fecha ya pasó, se usan 60 s.
+ */
+function calcularPausaMs(retryAfter: string | null, ahora: number): number {
+  const valor = retryAfter?.trim() ?? '';
+  if (/^\d+$/.test(valor)) return Number(valor) * 1000;
+  const fecha = Date.parse(valor);
+  if (Number.isFinite(fecha) && fecha > ahora) return fecha - ahora;
+  return pausaPorDefectoMs;
 }
 
 function esSinResultados(mensaje: string): boolean {

@@ -33,10 +33,15 @@ function crudo(cambios: Record<string, unknown> = {}) {
   };
 }
 
-function respuestaJson(cuerpo: unknown, estado = 200): Response {
+function respuestaJson(
+  cuerpo: unknown,
+  estado = 200,
+  encabezados: Record<string, string> = {},
+): Response {
   return {
     ok: estado >= 200 && estado < 300,
     status: estado,
+    headers: new Headers(encabezados),
     json: async () => cuerpo,
   } as unknown as Response;
 }
@@ -581,7 +586,7 @@ describe('AdaptadorDeEventosExternos (T-11)', () => {
       }
     });
 
-    it('LIMITE_CUOTA: estado 429 (la pausa y el Retry-After son de T-17)', async () => {
+    it('LIMITE_CUOTA: estado 429, sin reintento', async () => {
       const fetchFalso = fetchQueDevuelve({}, 429);
       const { fallos } = await fallosCon(fetchFalso);
       expect(fallos).toEqual([{ proveedor: 'SERPAPI', causa: 'LIMITE_CUOTA' }]);
@@ -826,6 +831,177 @@ describe('AdaptadorDeEventosExternos (T-11)', () => {
         zonaGeografica: { ciudad: 'Cali' },
       }); // ya no está
       expect(fetchFalso.mock.calls.length).toBe(4);
+    });
+  });
+
+  describe('regla del 429 (T-17): sin reintento, pausa y advertencia', () => {
+    const cuerpo = { events_results: [crudo()] };
+    const cuota = { error: 'Your account has run out of searches.' };
+
+    /**
+     * Reloj simulado que se puede adelantar. Responde primero 429 (con los encabezados dados)
+     * y después respuestas correctas.
+     */
+    function escenario429(
+      encabezados: Record<string, string> = {},
+      extras: Partial<OpcionesAdaptadorEventosExternos> = {},
+    ) {
+      let ms = ahora.getTime();
+      let llamadas = 0;
+      const fetchFalso = jest.fn(
+        async (_entrada: unknown, _init?: RequestInit) => {
+          llamadas += 1;
+          return llamadas === 1
+            ? respuestaJson(cuota, 429, encabezados)
+            : respuestaJson(cuerpo);
+        },
+      );
+      const { adaptador, registrador } = crear(fetchFalso, {
+        reloj: () => new Date(ms),
+        ...extras,
+      });
+      return {
+        adaptador,
+        registrador,
+        fetchFalso,
+        avanzar: (delta: number) => {
+          ms += delta;
+        },
+      };
+    }
+
+    it('Retry-After en segundos: EN_PAUSA sin llamar a SerpApi hasta que vence', async () => {
+      const { adaptador, fetchFalso, avanzar } = escenario429({
+        'Retry-After': '120',
+      });
+
+      expect(
+        await causaDelFallo(adaptador.obtenerEventosExternos(sinFiltro)),
+      ).toEqual([{ proveedor: 'SERPAPI', causa: 'LIMITE_CUOTA' }]);
+      expect(fetchFalso.mock.calls.length).toBe(1); // no reintenta
+
+      avanzar(119_999);
+      expect(
+        await causaDelFallo(adaptador.obtenerEventosExternos(sinFiltro)),
+      ).toEqual([{ proveedor: 'SERPAPI', causa: 'EN_PAUSA' }]);
+      expect(fetchFalso.mock.calls.length).toBe(1); // en pausa no se llama
+
+      avanzar(1);
+      expect(await adaptador.obtenerEventosExternos(sinFiltro)).toHaveLength(1);
+      expect(fetchFalso.mock.calls.length).toBe(2);
+    });
+
+    it('sin Retry-After: pausa de 60 s', async () => {
+      const { adaptador, fetchFalso, avanzar } = escenario429();
+      await causaDelFallo(adaptador.obtenerEventosExternos(sinFiltro));
+
+      avanzar(59_999);
+      expect(
+        await causaDelFallo(adaptador.obtenerEventosExternos(sinFiltro)),
+      ).toEqual([{ proveedor: 'SERPAPI', causa: 'EN_PAUSA' }]);
+      avanzar(1);
+      expect(await adaptador.obtenerEventosExternos(sinFiltro)).toHaveLength(1);
+      expect(fetchFalso.mock.calls.length).toBe(2);
+    });
+
+    it('Retry-After inválido: pausa de 60 s', async () => {
+      const { adaptador, avanzar } = escenario429({ 'Retry-After': 'pronto' });
+      await causaDelFallo(adaptador.obtenerEventosExternos(sinFiltro));
+
+      avanzar(59_999);
+      expect(
+        await causaDelFallo(adaptador.obtenerEventosExternos(sinFiltro)),
+      ).toEqual([{ proveedor: 'SERPAPI', causa: 'EN_PAUSA' }]);
+      avanzar(1);
+      expect(await adaptador.obtenerEventosExternos(sinFiltro)).toHaveLength(1);
+    });
+
+    it('Retry-After como fecha HTTP: pausa hasta esa fecha', async () => {
+      const hasta = new Date(ahora.getTime() + 300_000).toUTCString();
+      const { adaptador, avanzar } = escenario429({ 'Retry-After': hasta });
+      await causaDelFallo(adaptador.obtenerEventosExternos(sinFiltro));
+
+      avanzar(299_999);
+      expect(
+        await causaDelFallo(adaptador.obtenerEventosExternos(sinFiltro)),
+      ).toEqual([{ proveedor: 'SERPAPI', causa: 'EN_PAUSA' }]);
+      avanzar(1);
+      expect(await adaptador.obtenerEventosExternos(sinFiltro)).toHaveLength(1);
+    });
+
+    it('la pausa es del proveedor: otra ciudad también queda EN_PAUSA', async () => {
+      const { adaptador, fetchFalso } = escenario429();
+      await causaDelFallo(
+        adaptador.obtenerEventosExternos({
+          zonaGeografica: { ciudad: 'Cali' },
+        }),
+      );
+      expect(
+        await causaDelFallo(
+          adaptador.obtenerEventosExternos({
+            zonaGeografica: { ciudad: 'Medellín' },
+          }),
+        ),
+      ).toEqual([{ proveedor: 'SERPAPI', causa: 'EN_PAUSA' }]);
+      expect(fetchFalso.mock.calls.length).toBe(1);
+    });
+
+    it('durante la pausa el caché sigue respondiendo (leerlo no llama a SerpApi)', async () => {
+      let ms = ahora.getTime();
+      const respuestas = [
+        respuestaJson(cuerpo), // Bogotá: llena el caché
+        respuestaJson(cuota, 429), // Cali: activa la pausa
+      ];
+      const fetchFalso = jest.fn(
+        async (_entrada: unknown, _init?: RequestInit) =>
+          respuestas.shift() ?? respuestaJson(cuerpo),
+      );
+      const { adaptador } = crear(fetchFalso, { reloj: () => new Date(ms) });
+      const bogota = { zonaGeografica: { ciudad: 'Bogotá' } };
+
+      await adaptador.obtenerEventosExternos(bogota);
+      await causaDelFallo(
+        adaptador.obtenerEventosExternos({
+          zonaGeografica: { ciudad: 'Cali' },
+        }),
+      );
+      ms += 1000;
+
+      expect(await adaptador.obtenerEventosExternos(bogota)).toHaveLength(1);
+      expect(fetchFalso.mock.calls.length).toBe(2);
+    });
+
+    it('un 429 que llega en segundo plano (después del TIMEOUT) también activa la pausa', async () => {
+      const fetchFalso = jest.fn(
+        async (_entrada: unknown, _init?: RequestInit) => {
+          await esperar(60); // más que el plazo de respuesta de 30 ms
+          return respuestaJson(cuota, 429);
+        },
+      );
+      const { adaptador } = crear(fetchFalso);
+
+      expect(
+        await causaDelFallo(adaptador.obtenerEventosExternos(sinFiltro)),
+      ).toEqual([{ proveedor: 'SERPAPI', causa: 'TIMEOUT' }]);
+      await esperar(80); // la petición termina en segundo plano con 429
+
+      expect(
+        await causaDelFallo(adaptador.obtenerEventosExternos(sinFiltro)),
+      ).toEqual([{ proveedor: 'SERPAPI', causa: 'EN_PAUSA' }]);
+      expect(fetchFalso.mock.calls.length).toBe(1);
+    });
+
+    it('deja una advertencia con la duración, sin la API key ni la URL', async () => {
+      const { adaptador, registrador } = escenario429({ 'Retry-After': '90' });
+      await causaDelFallo(adaptador.obtenerEventosExternos(sinFiltro));
+
+      const advertencias = registrador.warn.mock.calls.map((c) => String(c[0]));
+      const delPausa = advertencias.find((m) => m.includes('429'));
+      expect(delPausa).toContain('90 s');
+      for (const mensaje of advertencias) {
+        expect(mensaje).not.toContain(entornoCompleto.SERPAPI_API_KEY);
+        expect(mensaje).not.toContain('serpapi.com');
+      }
     });
   });
 });
