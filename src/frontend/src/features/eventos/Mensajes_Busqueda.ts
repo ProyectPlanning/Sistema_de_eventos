@@ -1,6 +1,6 @@
 import type { ErrorCampo, FiltrosBusqueda } from '../../api/Eventos_Api';
 
-/** Nombre con el que se le muestra al usuario cada campo, los de horario ya quedan listos para T-20. */
+/** Nombre con el que se le muestra al usuario cada campo cuando el error sale en la lista general. */
 const etiquetasCampo: Record<string, string> = {
   pais: 'País',
   departamento: 'Departamento',
@@ -11,8 +11,19 @@ const etiquetasCampo: Record<string, string> = {
   horarioFin: 'Fin del horario',
 };
 
-const camposConCasilla = ['departamento', 'ciudad', 'presupuestoMaximo'];
-// Estos tres ya tienen casilla en pantalla los demás errores salen en la lista de arriba para que ninguno se pierda.
+const camposConCasilla = [
+  'departamento',
+  'ciudad',
+  'presupuestoMaximo',
+  'horarioInicio',
+  'horarioFin',
+  'rangoHorario',
+];
+// Campos que ya tienen casilla en pantalla (rangoHorario sale en la de inicio o la de fin, ver mensajesDeHorario), lo demás sale en la lista de arriba para que ningún error se pierda.
+
+/** Aviso que sale apenas el fin queda antes del inicio, sin esperar al 400. Para un horario nocturno (ej. 20:00–02:00) la fecha del fin es la del día siguiente, como se decidió en REQ-01. */
+export const avisoFinNoPosterior =
+  'El fin debe ser posterior al inicio. Si termina al día siguiente, cambia la fecha.';
 
 export function etiquetaDeCampo(campo: string): string {
   return etiquetasCampo[campo] ?? campo;
@@ -31,6 +42,23 @@ export function mensajesPorCampo(
   return mensajes;
 }
 
+/** El 400 puede traer el error en rangoHorario (rango incompleto o fin ≤ inicio) o en una casilla, el de rangoHorario se pone en la casilla que falta, y si están las dos, en la del fin. */
+export function mensajesDeHorario(
+  mensajes: Partial<Record<string, string>>,
+  inicio: string,
+  fin: string,
+): { inicio: string | undefined; fin: string | undefined } {
+  const rangoEnInicio = inicio === '' && fin !== '';
+  return {
+    inicio:
+      mensajes.horarioInicio ??
+      (rangoEnInicio ? mensajes.rangoHorario : undefined),
+    fin:
+      mensajes.horarioFin ??
+      (rangoEnInicio ? undefined : mensajes.rangoHorario),
+  };
+}
+
 export function erroresSinCasilla(errores: ErrorCampo[]): ErrorCampo[] {
   return errores.filter((error) => !camposConCasilla.includes(error.campo));
 }
@@ -38,13 +66,22 @@ export function erroresSinCasilla(errores: ErrorCampo[]): ErrorCampo[] {
 /** Qué sugerir cuando no hay coincidencias, según los filtros que se usaron en esa búsqueda (flujo alternativo de REQ-01). */
 export function sugerenciaDeAjuste(filtros: FiltrosBusqueda): string {
   const ajustes: string[] = [];
+  if (filtros.horarioInicio !== '' || filtros.horarioFin !== '') {
+    ajustes.push('ampliando el rango de horario');
+  }
   if (filtros.presupuestoMaximo !== '') {
     ajustes.push('subiendo el presupuesto máximo');
   }
-  /* El país no se cuenta porque siempre viaja Colombia, el horario se suma aquí cuando llegue T-20. */
+  /* El país no se cuenta porque Colombia es la única opción, el horario va primero porque REQ-01 sugiere ampliar el rango de horario antes que subir el presupuesto. */
   if (filtros.departamento !== '' || filtros.ciudad !== '') {
     ajustes.push('buscando en otra zona');
   }
   if (ajustes.length === 0) return 'Vuelve a intentarlo más tarde.';
-  return `Prueba ${ajustes.join(' o ')}.`;
+  return `Prueba ${unirConO(ajustes)}.`;
+}
+
+/** Une las sugerencias como con comas entre las primeras y o antes de la última. */
+function unirConO(ajustes: string[]): string {
+  if (ajustes.length <= 2) return ajustes.join(' o ');
+  return `${ajustes.slice(0, -1).join(', ')} o ${ajustes[ajustes.length - 1]}`;
 }

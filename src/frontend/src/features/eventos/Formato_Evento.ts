@@ -36,6 +36,25 @@ function empiezaConSigno(texto: string): boolean {
   return texto.trimStart().startsWith('-');
 }
 
+const formatoFechaHoraEscrita = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(:\d{2})?$/;
+const desfaseBogota = '-05:00';
+//Zona horaria bogotá
+
+/** Pasa el valor de la casilla de fecha y hora (AAAA-MM-DDTHH:mm) a ISO 8601 con -05:00, que es como valida el backend, si está vacío o incompleto devuelve "" y no se envía. */
+export function fechaHoraAIso(texto: string): string {
+  const partes = formatoFechaHoraEscrita.exec(texto);
+  if (partes === null) return '';
+  return `${partes[1]}${partes[2] ?? ':00'}${desfaseBogota}`;
+}
+
+/** Dice si el fin no es posterior al inicio (fin ≤ inicio, excepción a), si falta alguno de los dos no avisa nada, eso lo resuelve el 400 de "rango incompleto". */
+export function finNoPosteriorAlInicio(inicio: string, fin: string): boolean {
+  const inicioIso = fechaHoraAIso(inicio);
+  const finIso = fechaHoraAIso(fin);
+  if (inicioIso === '' || finIso === '') return false;
+  return Date.parse(finIso) <= Date.parse(inicioIso);
+}
+
 const formatoPesosEnteros = new Intl.NumberFormat('es-CO', {
   useGrouping: 'always',
   maximumFractionDigits: 0,
