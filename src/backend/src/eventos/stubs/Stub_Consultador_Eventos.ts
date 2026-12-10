@@ -10,12 +10,12 @@ import type { ConsultadorEventos } from '../Eventos_Service';
  * Doble de ConsultadorEventos (D-19). Lo usa el módulo hasta que llegue T05, el frontend (T03)
  * para pintar todos los estados por HTTP real, y Jest como doble.
  *
- * Escenarios según `ciudad` (sin distinguir mayúsculas ni tildes):
- *   Medellín        → sin eventos, ambas fuentes disponibles
- *   StubSinExternos → E1 y E3, externosDisponibles: false
- *   StubSinLocales  → solo el evento externo, localesDisponibles: false
- *   StubCaido       → ServicioNoDisponibleError (503)
- *   otra / ausente  → E1, E3 y el evento externo
+*   Medellín             → sin eventos, ambas fuentes disponibles
+ *   StubSinExternos      → E1 y E3, externosDisponibles: false
+ *   StubSinLocales       → solo el evento externo, localesDisponibles: false
+ *   StubVacioSinExternos → sin eventos, externosDisponibles: false (lista vacía con una fuente caída)
+ *   StubCaido            → ServicioNoDisponibleError (503)
+ *   otra / ausente       → E1, E3 y el evento externo
  */
 export class StubConsultadorEventos implements Pick<
   ConsultadorEventos,
@@ -40,6 +40,12 @@ export class StubConsultadorEventos implements Pick<
       case 'stubsinexternos':
         return Promise.resolve({
           eventos: locales,
+          localesDisponibles: true,
+          externosDisponibles: false,
+        });
+      case 'stubvaciosinexternos':
+        return Promise.resolve({
+          eventos: [],
           localesDisponibles: true,
           externosDisponibles: false,
         });

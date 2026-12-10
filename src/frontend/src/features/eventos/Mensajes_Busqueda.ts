@@ -25,6 +25,26 @@ const camposConCasilla = [
 export const avisoFinNoPosterior =
   'El fin debe ser posterior al inicio. Si termina al día siguiente, cambia la fecha.';
 
+/** Texto del 503 (excepción d), es el mismo que manda el backend en Eventos_Excepciones_Filter, así el usuario ve lo mismo aunque la pantalla no lea el mensaje de la respuesta. */
+export const mensajeServicioNoDisponible =
+  'La búsqueda no está disponible por el momento. Intenta más tarde.';
+
+/** Aviso de la excepción b, se muestran los eventos locales y puede faltar información. Termina con "Vuelve a buscar en unos segundos" porque la primera búsqueda de una ciudad suele pasar de los 2 s y la siguiente ya sale del caché. Se ve con la ciudad StubVacioSinExternos.*/
+export const avisoExternosCaidos =
+  'Los eventos externos no pudieron cargarse por el momento, los resultados pueden estar incompletos. Vuelve a buscar en unos segundos.';
+
+/** Aviso de la excepción c, lo mismo pero al revés, se muestran los externos y faltan los del catálogo propio (texto tomado de REQ-01). */
+export const avisoLocalesCaidos =
+  'Los eventos del catálogo propio no pudieron cargarse por el momento, los resultados pueden estar incompletos.';
+
+/** Lista vacía con una fuente caída (flujo alternativo de REQ-01): no es "sin coincidencias" porque el evento puede estar en la fuente que no respondió. La sugerencia de ajuste va en medio y la aclaración al final. */
+export const mensajeListaVaciaConFuenteCaida =
+  'No se encontraron eventos en las fuentes que respondieron.';
+
+/** Cierra el mensaje anterior: aclara que algunos eventos no pudieron consultarse. */
+export const aclaracionFuenteCaida =
+  'Algunos eventos no pudieron consultarse, así que puede que existan opciones que aquí no aparecen.';
+
 export function etiquetaDeCampo(campo: string): string {
   return etiquetasCampo[campo] ?? campo;
 }

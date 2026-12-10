@@ -106,6 +106,17 @@ describe('GET /api/eventos (contrato C1, e2e)', () => {
       expect(respuesta.body.externosDisponibles).toBe(true);
     });
 
+    it('ciudad=StubVacioSinExternos → lista vacía y externosDisponibles false', async () => {
+      const respuesta = await get(
+        '/api/eventos?ciudad=StubVacioSinExternos',
+      ).expect(200);
+      expect(respuesta.body).toEqual({
+        eventos: [],
+        localesDisponibles: true,
+        externosDisponibles: false,
+      });
+    });
+
     it('parámetro desconocido → se ignora', async () => {
       const respuesta = await get('/api/eventos?parametroRaro=1').expect(200);
       expect(respuesta.body.eventos).toHaveLength(3);
