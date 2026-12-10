@@ -6,11 +6,11 @@
 > **Docente:** Alejandro Pulido Cruz  
 > **Equipo:** *Power Rangers*  
 > **Integrantes:**  
-> - Cristian Andrés Díaz Ortega  
-> - Juan Sebastián Rodríguez Carvajal  
-> - Martín Lora Caro  
-> - Justin David Vargas Vásquez  
-> - Nicolás David Lovera Cabiativa  
+> - Cristian Andres Diaz Ortega  
+> - Juan Sebastian Rodriguez Carvajal  
+> - Martin Lora Caro  
+> - Justin David Vargas Vasquez  
+> - Nicolas David Lovera Cabiativa  
 
 ---
 
@@ -31,24 +31,24 @@
 
 | Capa | Responsable | Archivos principales |
 |---|---|---|
-| Interfaz de usuario | Martín Lora Caro | [`src/frontend/src/features/eventos/`](src/frontend/src/features/eventos/), [`src/frontend/src/api/`](src/frontend/src/api/) |
-| Lógica de negocio | Juan Sebastián Rodríguez Carvajal | [`Eventos_Service.ts`](src/backend/src/eventos/Eventos_Service.ts), [`Horario_Evento.ts`](src/backend/src/eventos/Horario_Evento.ts), [`Horario_Rango.ts`](src/backend/src/eventos/Horario_Rango.ts), [`Horario_Recurrente.ts`](src/backend/src/eventos/Horario_Recurrente.ts) |
-| Acceso a datos | Cristian Andrés Díaz Ortega | [`Repositorio_Eventos_Postgres.ts`](src/backend/src/eventos/Repositorio_Eventos_Postgres.ts), [`src/db/`](src/db/) |
-| Integración externa (SerpApi) | Nicolás David Lovera Cabiativa | [`Adaptador_Eventos_Externos.ts`](src/backend/src/eventos/Adaptador_Eventos_Externos.ts) |
-| Controlador, integración, despliegue y coordinación de la demo | Justin David Vargas Vásquez | [`Eventos_Controller.ts`](src/backend/src/eventos/Eventos_Controller.ts), [`Eventos_Module.ts`](src/backend/src/eventos/Eventos_Module.ts), [`docker-compose.yml`](src/docker-compose.yml) |
+| Interfaz de usuario | Martin Lora Caro | [`src/frontend/src/features/eventos/`](src/frontend/src/features/eventos/), [`src/frontend/src/api/`](src/frontend/src/api/) |
+| Lógica de negocio | Juan Sebastian Rodriguez Carvajal | [`Eventos_Service.ts`](src/backend/src/eventos/Eventos_Service.ts), [`Horario_Evento.ts`](src/backend/src/eventos/Horario_Evento.ts), [`Horario_Rango.ts`](src/backend/src/eventos/Horario_Rango.ts), [`Horario_Recurrente.ts`](src/backend/src/eventos/Horario_Recurrente.ts) |
+| Acceso a datos | Cristian Andres Diaz Ortega | [`Repositorio_Eventos_Postgres.ts`](src/backend/src/eventos/Repositorio_Eventos_Postgres.ts), [`src/db/`](src/db/) |
+| Integración externa (SerpApi) | Nicolas David Lovera Cabiativa | [`Adaptador_Eventos_Externos.ts`](src/backend/src/eventos/Adaptador_Eventos_Externos.ts) |
+| Controlador, integración, despliegue en VM | Justin David Vargas Vasquez | [`Eventos_Controller.ts`](src/backend/src/eventos/Eventos_Controller.ts), [`Eventos_Module.ts`](src/backend/src/eventos/Eventos_Module.ts), [`docker-compose.yml`](src/docker-compose.yml) |
 
 ### Cómo ejecutar el sistema
 
 **Requisitos:** Docker Desktop (con Docker Compose). Para correr las pruebas fuera de Docker: Node.js 24 y npm.
 
-1. Clonar el repositorio y entrar a `src/`:
+1. Clonar el repositorio y entrar a `src/` (si se ejecuta desde la raíz no funciona):
    ```bash
    git clone https://github.com/ProyectPlanning/Sistema_de_eventos.git
    cd Sistema_de_eventos/src
    ```
 2. Crear el archivo de variables a partir del ejemplo:
    ```bash
-   cp .env.example .env          # PowerShell: Copy-Item .env.example .env
+   cp .env.example .env       # copia el .env.example como .env
    ```
    | Variable | Para qué sirve |
    |---|---|
@@ -79,10 +79,10 @@ Con el sistema arriba y la semilla de hoy, en [http://localhost:8080](http://loc
 
 | Caso | Qué hacer | Qué se ve |
 |---|---|---|
-| **AC.1.1** (flujo principal) | Ciudad "Bogotá", presupuesto `50000`, inicio hoy 18:00, fin hoy 22:00 → **Buscar** | `200`; las tarjetas de *Feria Libro* ($0) y *Concierto Parque* ($20.000). Hacerlo antes de las 21:00, que es cuando termina *Concierto Parque*. |
-| **Excepción A** (rechazo) | Presupuesto `-1` → **Buscar** | `400 FILTRO_INVALIDO`; el mensaje "no puede ser negativo" junto al campo y los demás datos se conservan. |
-| **AC.1.2** (sin coincidencias) | Ciudad "Medellín", presupuesto `10000`, inicio hoy 08:00, fin hoy 12:00 → **Buscar** | `200` con lista vacía; el mensaje "No se encontraron eventos que cumplan todos los criterios" y una sugerencia para ajustar la búsqueda. |
-| **AC.1.5** (sin filtros) | En País elegir **"Todos los países"**, dejar lo demás vacío → **Buscar** dos veces | `GET /api/eventos` sin parámetros; los eventos salen en orden aleatorio. |
+| **AC.1.1** (flujo principal) | Ciudad "Bogotá", presupuesto `50000`, inicio hoy 18:00, fin hoy 22:00 → **Buscar** | `200`; las tarjetas de *Feria Libro* ($0) y *Concierto Parque* ($20.000), más los eventos externos que cumplan los filtros, si los hay. Hacerlo antes de las 21:00, que es cuando termina *Concierto Parque*. |
+| **Excepción A** (rechazo) | Presupuesto `-1` → **Buscar** | `400 FILTRO_INVALIDO`; el mensaje "No puede ser negativo" junto al campo y los demás datos se conservan. |
+| **AC.1.2** (sin coincidencias) | Ciudad "Medellín", presupuesto `10000`, inicio hoy 08:00, fin hoy 12:00 → **Buscar** | `200` con lista vacía; el mensaje "No se encontraron eventos que cumplan todos los criterios" y una sugerencia para ajustar la búsqueda. Si los externos no respondieron (sin `SERPAPI_API_KEY`, o la primera búsqueda pasó de 2 s), el mensaje es "No se encontraron eventos en las fuentes que respondieron", junto al aviso de la Excepción B; con la clave, al volver a buscar sale el mensaje de sin coincidencias. |
+| **AC.1.5** (sin filtros) | Dejar todos los campos vacíos (País ya viene en **"Todos los países"**) → **Buscar** dos veces | `GET /api/eventos` sin parámetros; los eventos salen en orden aleatorio. |
 
 ### Cómo reproducir las pruebas
 
@@ -110,10 +110,10 @@ docker compose --profile pruebas rm -sf db-prueba
 
 | Comando | Resultado esperado |
 |---|---|
-| `npm test` | 10 suites y 207 pruebas pasan. Se omiten 24 (las de BD, que corren con `test:bd`). |
-| `npm run test:e2e` | 4 suites y 32 pruebas pasan. Se omiten 6 (las de BD, que corren con `test:integracion`). |
+| `npm test` | 10 suites y 208 pruebas pasan. Se omiten 24 (las de BD, que corren con `test:bd`). |
+| `npm run test:e2e` | 4 suites y 33 pruebas pasan. Se omiten 6 (las de BD, que corren con `test:integracion`). |
 | `npm run test:bd` | 2 suites y 24 pruebas pasan. |
-| `npm run test:integracion` | 5 suites y 38 pruebas pasan. |
+| `npm run test:integracion` | 5 suites y 39 pruebas pasan. |
 
 Todas las pruebas siguen el patrón AAA (*Arrange*, *Act*, *Assert*).
 
@@ -130,9 +130,9 @@ Todas las pruebas siguen el patrón AAA (*Arrange*, *Act*, *Assert*).
 | **BR-02** tarifa ≤ presupuesto | [`Eventos_Service.ts`](src/backend/src/eventos/Eventos_Service.ts) (`validarEvento`), restricción `ck_tarifa_precio_no_negativo` en [`01_Esquema.sql`](src/db/01_Esquema.sql) | [`Eventos_Service.spec.ts`](src/backend/src/eventos/Eventos_Service.spec.ts), [`Persistencia_Eventos.bd.spec.ts`](src/backend/src/eventos/Persistencia_Eventos.bd.spec.ts) ("BR-02: la BD rechaza…") |
 | Persistencia: guardar y recuperar | [`Repositorio_Eventos_Postgres.ts`](src/backend/src/eventos/Repositorio_Eventos_Postgres.ts) | [`Persistencia_Eventos.bd.spec.ts`](src/backend/src/eventos/Persistencia_Eventos.bd.spec.ts) ("un evento guardado se recupera…") |
 | **Excepción A** filtro inválido → 400 | [`Eventos_Dto.ts`](src/backend/src/eventos/Eventos_Dto.ts), [`Eventos_Service.ts`](src/backend/src/eventos/Eventos_Service.ts) (`validarCoherenciaFiltro`), [`Eventos_Excepciones_Filter.ts`](src/backend/src/eventos/Eventos_Excepciones_Filter.ts) | [`Eventos_Controller.spec.ts`](src/backend/src/eventos/Eventos_Controller.spec.ts), [`Eventos.e2e-spec.ts`](src/backend/test/Eventos.e2e-spec.ts), [`Criterios_Aceptacion.e2e-spec.ts`](src/backend/test/Criterios_Aceptacion.e2e-spec.ts) |
-| **Excepción B** externos caídos | [`Eventos_Service.ts`](src/backend/src/eventos/Eventos_Service.ts), [`Adaptador_Eventos_Externos.ts`](src/backend/src/eventos/Adaptador_Eventos_Externos.ts) | [`Eventos_Service.spec.ts`](src/backend/src/eventos/Eventos_Service.spec.ts) ("Excepción B…"), [`Adaptador_Eventos_Externos.spec.ts`](src/backend/src/eventos/Adaptador_Eventos_Externos.spec.ts) |
-| **Excepción C** BD caída | [`Eventos_Service.ts`](src/backend/src/eventos/Eventos_Service.ts), [`Repositorio_Eventos_Postgres.ts`](src/backend/src/eventos/Repositorio_Eventos_Postgres.ts) | [`Eventos_Service.spec.ts`](src/backend/src/eventos/Eventos_Service.spec.ts) ("Excepción C…"), [`Excepcion_C.e2e-spec.ts`](src/backend/test/Excepcion_C.e2e-spec.ts) |
-| **Excepción D** ambas fuentes caídas → 503 | [`Eventos_Service.ts`](src/backend/src/eventos/Eventos_Service.ts), [`Eventos_Excepciones_Filter.ts`](src/backend/src/eventos/Eventos_Excepciones_Filter.ts) | [`Eventos_Service.spec.ts`](src/backend/src/eventos/Eventos_Service.spec.ts) ("Excepción D…"), [`Eventos_Controller.spec.ts`](src/backend/src/eventos/Eventos_Controller.spec.ts), [`Excepcion_C.e2e-spec.ts`](src/backend/test/Excepcion_C.e2e-spec.ts), [`Criterios_Aceptacion.e2e-spec.ts`](src/backend/test/Criterios_Aceptacion.e2e-spec.ts) |
+| **Excepción B** externos caídos | [`Eventos_Service.ts`](src/backend/src/eventos/Eventos_Service.ts), [`Adaptador_Eventos_Externos.ts`](src/backend/src/eventos/Adaptador_Eventos_Externos.ts); aviso en [`Mensajes_Busqueda.ts`](src/frontend/src/features/eventos/Mensajes_Busqueda.ts) | [`Eventos_Service.spec.ts`](src/backend/src/eventos/Eventos_Service.spec.ts) ("Excepción B…"), [`Adaptador_Eventos_Externos.spec.ts`](src/backend/src/eventos/Adaptador_Eventos_Externos.spec.ts), [`Eventos.e2e-spec.ts`](src/backend/test/Eventos.e2e-spec.ts) ("StubVacioSinExternos…") |
+| **Excepción C** BD caída | [`Eventos_Service.ts`](src/backend/src/eventos/Eventos_Service.ts), [`Repositorio_Eventos_Postgres.ts`](src/backend/src/eventos/Repositorio_Eventos_Postgres.ts); aviso en [`Mensajes_Busqueda.ts`](src/frontend/src/features/eventos/Mensajes_Busqueda.ts) | [`Eventos_Service.spec.ts`](src/backend/src/eventos/Eventos_Service.spec.ts) ("Excepción C…"), [`Excepcion_C.e2e-spec.ts`](src/backend/test/Excepcion_C.e2e-spec.ts) |
+| **Excepción D** ambas fuentes caídas → 503 | [`Eventos_Service.ts`](src/backend/src/eventos/Eventos_Service.ts), [`Eventos_Excepciones_Filter.ts`](src/backend/src/eventos/Eventos_Excepciones_Filter.ts); mensaje en [`Mensajes_Busqueda.ts`](src/frontend/src/features/eventos/Mensajes_Busqueda.ts) | [`Eventos_Service.spec.ts`](src/backend/src/eventos/Eventos_Service.spec.ts) ("Excepción D…"), [`Eventos_Controller.spec.ts`](src/backend/src/eventos/Eventos_Controller.spec.ts), [`Excepcion_C.e2e-spec.ts`](src/backend/test/Excepcion_C.e2e-spec.ts), [`Criterios_Aceptacion.e2e-spec.ts`](src/backend/test/Criterios_Aceptacion.e2e-spec.ts) |
 
 ### Cambios desde la Entrega 1
 
