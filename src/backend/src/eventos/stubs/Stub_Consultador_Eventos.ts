@@ -13,9 +13,11 @@ import type { ConsultadorEventos } from '../Eventos_Service';
  * Escenarios según `ciudad` (sin distinguir mayúsculas ni tildes):
  *   Medellín        → sin eventos, ambas fuentes disponibles
  *   StubSinExternos → E1 y E3, externosDisponibles: false
+ *   StubVacioSinExternos → sin eventos, externosDisponibles: false (lista vacía con una fuente caída, T-21)
  *   StubSinLocales  → solo el evento externo, localesDisponibles: false
  *   StubCaido       → ServicioNoDisponibleError (503)
  *   otra / ausente  → E1, E3 y el evento externo
+ * 
  */
 export class StubConsultadorEventos implements Pick<
   ConsultadorEventos,
@@ -40,6 +42,12 @@ export class StubConsultadorEventos implements Pick<
       case 'stubsinexternos':
         return Promise.resolve({
           eventos: locales,
+          localesDisponibles: true,
+          externosDisponibles: false,
+        });
+      case 'stubvaciosinexternos':
+        return Promise.resolve({
+          eventos: [],
           localesDisponibles: true,
           externosDisponibles: false,
         });
