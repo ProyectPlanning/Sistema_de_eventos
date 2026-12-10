@@ -115,6 +115,14 @@ docker compose --profile pruebas rm -sf db-prueba
 | `npm run test:bd` | 2 suites y 24 pruebas pasan. |
 | `npm run test:integracion` | 5 suites y 39 pruebas pasan. |
 
+Para correr un solo archivo de pruebas, o solo las pruebas cuyo nombre contenga un texto (desde `src/backend`):
+
+```bash
+npm test -- Eventos_Service.spec.ts                   # un archivo de pruebas unitarias
+npm test -- Eventos_Service.spec.ts -t "AC.1.1"       # solo las pruebas de ese archivo con "AC.1.1" en el nombre
+npm run test:e2e -- Criterios_Aceptacion.e2e-spec.ts  # un archivo de pruebas e2e
+```
+
 Todas las pruebas siguen el patrón AAA (*Arrange*, *Act*, *Assert*).
 
 ### Trazabilidad: criterio → código → pruebas
