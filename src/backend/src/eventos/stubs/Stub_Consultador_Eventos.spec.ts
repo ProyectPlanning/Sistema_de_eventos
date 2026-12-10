@@ -62,6 +62,14 @@ describe('StubConsultadorEventos', () => {
       expect(resultado.externosDisponibles).toBe(true);
     });
 
+    it('StubVacioSinExternos → sin eventos, externosDisponibles false', async () => {
+      await expect(consultarCiudad('StubVacioSinExternos')).resolves.toEqual({
+        eventos: [],
+        localesDisponibles: true,
+        externosDisponibles: false,
+      });
+    });
+
     it('StubCaido → ServicioNoDisponibleError', async () => {
       await expect(consultarCiudad('StubCaido')).rejects.toBeInstanceOf(
         ServicioNoDisponibleError,
