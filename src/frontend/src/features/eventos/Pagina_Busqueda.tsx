@@ -277,7 +277,6 @@ export default function PaginaBusqueda() {
             </div>
           )}
 
-
         {/* Lista vacía con una fuente caída, no se dice "sin coincidencias" a secas porque lo que busca puede estar en la fuente que no respondió, se mantiene la sugerencia y se aclara que faltaron eventos (flujo alternativo de REQ-01). */}
         {estado.tipo === 'RESULTADO' &&
           estado.resultado.eventos.length === 0 &&
