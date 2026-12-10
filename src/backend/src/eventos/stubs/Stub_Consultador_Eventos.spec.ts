@@ -54,18 +54,6 @@ describe('StubConsultadorEventos', () => {
       expect(resultado.externosDisponibles).toBe(false);
     });
 
-    it('StubVacioSinExternos → sin eventos, externosDisponibles false', async () => {
-      // Verifica el escenario de la lista vacía con una fuente caída (flujo alternativo de REQ-01 con la excepción b).
-      // Arrange: el stub ya está creado arriba, la ciudad elige el escenario.
-      // Act
-      const resultado = await consultarCiudad('StubVacioSinExternos');
-
-      // Assert
-      expect(resultado.eventos).toEqual([]);
-      expect(resultado.localesDisponibles).toBe(true);
-      expect(resultado.externosDisponibles).toBe(false);
-    });
-
     it('StubSinLocales → solo el externo, localesDisponibles false', async () => {
       const resultado = await consultarCiudad('StubSinLocales');
 

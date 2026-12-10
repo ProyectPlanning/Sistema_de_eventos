@@ -29,9 +29,9 @@ export const avisoFinNoPosterior =
 export const mensajeServicioNoDisponible =
   'La búsqueda no está disponible por el momento. Intenta más tarde.';
 
-/** Aviso de la excepción b, se muestran los eventos locales y puede faltar información. Invita a volver a buscar porque la primera consulta de una ciudad a SerpApi suele pasar de 2 s y la siguiente ya sale del caché. */
+/** Aviso de la excepción b, se muestran los eventos locales y puede faltar información. Es el mismo texto que antes estaba escrito directo en la página. */
 export const avisoExternosCaidos =
-  'Los eventos externos no pudieron cargarse por el momento, los resultados pueden estar incompletos. Vuelve a buscar en unos segundos.';
+  'Los eventos externos no pudieron cargarse por el momento, los resultados pueden estar incompletos.';
 
 /** Aviso de la excepción c, lo mismo pero al revés, se muestran los externos y faltan los del catálogo propio (texto tomado de REQ-01). */
 export const avisoLocalesCaidos =
